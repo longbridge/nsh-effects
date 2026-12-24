@@ -1,0 +1,21 @@
+{
+  "name": "Glass voice recorder",
+  "description": "Press the glass and speak: light rises in it as loud as the voice, and the note stays there to be played. The voice is a recorded sample, not the microphone.",
+  "goodFor": "Good for voice notes, assistants and messages.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Shader",
+    "Spring"
+  ],
+  "stage": "wide",
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Liquid glass voice recorder",
+    "creator": "kaolti",
+    "url": "https://kitesmotion.com/a/liquid-glass-voice-recorder-513751"
+  }
+}

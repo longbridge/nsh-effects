@@ -1,0 +1,11 @@
+{
+  "name": "Slider in clear glass",
+  "description": "A brightness slider on a sheet of glass over a photograph that grows lighter and darker, with a knob that swells into a drop while held.",
+  "goodFor": "Good for media, cameras, lamps and other settings that show over a picture.",
+  "use": "product",
+  "category": "Input",
+  "techniques": ["Drag", "Shader", "Spring"],
+  "stage": "wide",
+  "platforms": ["Web"],
+  "credit": { "kind": "own" }
+}

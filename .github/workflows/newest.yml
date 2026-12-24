@@ -1,0 +1,68 @@
+name: Newest Native Shell
+
+# Builds every effect with the newest Native Shell (its nightly, published from
+# `main` each day) and opens it in that version's web player. A change there that
+# breaks an effect fails here, and not first on the website.
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'effects/**'
+      - 'scripts/record.py'
+      - '.github/workflows/newest.yml'
+permissions:
+  contents: read
+concurrency:
+  group: newest-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  open:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: '1.4.2'
+      - name: Take the nightly and its web player
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir "$RUNNER_TEMP/nightly" && cd "$RUNNER_TEMP/nightly"
+          gh release download nightly --repo longbridge/nsh -p nsh-linux-x86_64.tar.gz -p nsh-web.tar.gz -p nsh-release.json
+          tar -xzf nsh-linux-x86_64.tar.gz
+          tar -xzf nsh-web.tar.gz
+          commit=$(jq -r .commit nsh-release.json)
+          date=$(jq -r .date nsh-release.json)
+          echo "Native Shell $commit of $date" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [ "$(date -d "$date" +%s)" -lt "$(date -d '4 days ago' +%s)" ]; then
+            echo "::error::The nightly is of $date: this is not the newest Native Shell."
+            exit 1
+          fi
+          mkdir -p play/demos
+          cp -R nsh/runtime/web/nsh.js nsh/runtime/web/browser nsh/runtime/web/nsh-syntaxes.bin play/
+          cp nsh/runtime/web/nsh-browser.wasm play/nsh.wasm
+          curl -fsSL --retry 3 "https://raw.githubusercontent.com/longbridge/nsh/$commit/crates/nsh-platform-web/web/index.html" -o play/index.html
+      - name: Build the effects
+        run: |
+          failed=0
+          for effect in effects/*/; do
+            id=$(basename "$effect")
+            if "$RUNNER_TEMP/nightly/nsh/bin/nsh" build --release -o "$RUNNER_TEMP/built/$id" "$effect/App.tsx"; then
+              cp "$RUNNER_TEMP/built/$id/bundle.js" "$RUNNER_TEMP/nightly/play/demos/fx-$id.js"
+            else
+              echo "::error file=${effect}App.tsx::$id does not build"
+              failed=1
+            fi
+          done
+          exit $failed
+      - name: Open the effects
+        if: ${{ !cancelled() }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/python"
+          "$RUNNER_TEMP/python/bin/pip" install --quiet playwright==1.62.0
+          "$RUNNER_TEMP/python/bin/python" scripts/record.py --play "$RUNNER_TEMP/nightly/play" --check

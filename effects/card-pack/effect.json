@@ -1,0 +1,29 @@
+{
+  "name": "Card pack",
+  "description": "A foil pack is torn open along its top, and the cards inside are dealt one by one.",
+  "goodFor": "Good for collectibles, rewards and reveals.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader",
+    "3D"
+  ],
+  "stage": "wide",
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Holo card pack you can tear open",
+    "creator": "YASH",
+    "url": "https://kitesmotion.com/a/holo-card-pack-you-can-tear-open-557870",
+    "also": [
+      {
+        "title": "Card Pack",
+        "creator": "ReactHive",
+        "url": "https://21st.dev/@reacthive/components/card-pack"
+      }
+    ]
+  }
+}

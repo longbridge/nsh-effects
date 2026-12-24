@@ -1,0 +1,82 @@
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { photosIn, problems } from '../scripts/catalog.ts';
+
+let root: string;
+const put = (path: string, content: string | object) => {
+  const file = join(root, path);
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, typeof content === 'string' ? content : JSON.stringify(content));
+};
+const effect = {
+  name: 'A', description: 'It moves.', goodFor: 'Good for tests.', use: 'product', category: 'Input', techniques: ['Drag'],
+  stage: 'phone', platforms: ['Web'], credit: { kind: 'inspired', title: 'Work', creator: 'Someone', url: 'https://example.com/work' },
+};
+const source = '// Inspired by Work by Someone: https://example.com/work\nimport { mount } from "nsh";\nconst photo = "/effects/photos/shore-small.webp";\n';
+const photo = { of: [{ photographer: 'Someone', page: 'https://example.com/shore', licence: 'CC0' }] };
+
+beforeEach(() => {
+  root = mkdtempSync(join(tmpdir(), 'nsh-effects-'));
+  put('order.json', ['a']);
+  put('effects/a/effect.json', effect);
+  put('effects/a/App.tsx', source);
+  for (const file of ['still.webp', 'loop.mp4', 'stage.webp']) put(`effects/a/${file}`, 'x');
+  put('photos/photos.json', { shore: photo });
+  for (const file of ['shore.webp', 'shore-small.webp']) put(`photos/${file}`, 'x');
+});
+afterEach(() => rmSync(root, { recursive: true }));
+
+test('a complete catalog has no problems', () => {
+  expect(problems(root)).toEqual([]);
+});
+
+test('every effect is in the order, once', () => {
+  put('order.json', ['a', 'b']);
+  expect(problems(root)).toEqual(['order.json: has to list every effect once (b)']);
+  put('order.json', ['a', 'a']);
+  expect(problems(root)).toEqual(['order.json: has to list every effect once (one is there twice)']);
+});
+
+test('a banner is the first effect', () => {
+  put('effects/a/effect.json', { ...effect, banner: true });
+  expect(problems(root)).toEqual([]);
+  put('effects/a/effect.json', { ...effect, banner: 'yes' });
+  expect(problems(root)).toEqual(['effects/a: banner is true, for the first of order.json alone']);
+});
+
+test("a source names the work it goes back to and needs only nsh", () => {
+  put('effects/a/App.tsx', 'import { x } from "left-pad";\nconst photo = "/effects/photos/shore.webp";\n');
+  expect(problems(root)).toEqual([
+    'effects/a: App.tsx does not name "Work by Someone: https://example.com/work"',
+    'effects/a: imports left-pad: an effect is one file that needs only nsh and nsh/base',
+  ]);
+});
+
+test('a showpiece has no category, a phone effect has its screen, a file its size', () => {
+  put('effects/a/effect.json', { ...effect, use: 'showpiece' });
+  rmSync(join(root, 'effects/a/stage.webp'));
+  put('effects/a/still.webp', 'x'.repeat(160_001));
+  put('effects/a/notes.txt', 'x');
+  expect(problems(root).map((line) => line.replace(/ of .*/, ''))).toEqual([
+    'effects/a: notes.txt does not belong here',
+    'effects/a: still.webp is over 160 kB',
+    'effects/a: a product has one category',
+    'effects/a: stage.webp is missing',
+  ]);
+});
+
+test('a photograph is credited, shown and complete', () => {
+  put('photos/photos.json', { shore: { of: [{ photographer: '', page: 'x', licence: 'CC0' }], changes: '' }, hills: photo });
+  put('photos/stray.webp', 'x');
+  expect(problems(root)).toEqual([
+    'photos/shore: changes says what was done to the picture',
+    'photos/shore: a photograph has a photographer, a page and a licence',
+    'photos/hills: hills.webp is missing',
+    'photos/hills: hills-small.webp is missing',
+    'photos/hills: no effect shows it',
+    'photos/stray.webp: is not in photos.json',
+  ]);
+  expect(photosIn("'/effects/photos/a.webp' \"/effects/photos/a-small.webp\" '/effects/photos/b-small.webp'")).toEqual(['a', 'b']);
+});
