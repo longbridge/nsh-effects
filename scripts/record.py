@@ -272,9 +272,23 @@ def receipts(hand):
     hand.wait(0.8)
 
 
+def gather(hand):
+    hand.wait(0.4)
+    for photo in ("A harbour town mirrored in still water", "Red cabins on stilts in the snow", "A yellow house in front of a white peak"):
+        hand.press(f"button={photo}")
+        hand.wait(0.9)
+    hand.tell()
+    hand.wait(0.5)
+    for photo in ("A yellow house in front of a white peak", "Red cabins on stilts in the snow", "A harbour town mirrored in still water"):
+        hand.press(f"button={photo}")
+        hand.wait(0.45)
+    hand.away()
+    hand.wait(0.8)
+
+
 def develop(hand):
     hand.wait(1)
-    hand.press("button=Headland, closer.jpg")
+    hand.press("button=Limes, closer.jpg")
     hand.away()
     hand.wait(0.7)
     hand.tell()
@@ -998,6 +1012,7 @@ SCENES = {
     "folder-drop": file_paper,
     "glass-contents": chapters,
     "habit-week": week,
+    "glass-select": gather,
     "hold-to-delete": hold_delete,
     "image-press": press_down,
     "incident-timeline": repair,

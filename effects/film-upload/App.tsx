@@ -37,8 +37,8 @@ import { Button, Toggle } from "nsh/base";
 
 // ---- Pictures --------------------------------------------------------------
 
-/** Four landscapes, drawn per point. `p` is 1.6 wide and 1 high. */
-const SCENES = /* wgsl */ `
+/** Uneven, as chemistry and wax are. */
+const NOISE = /* wgsl */ `
 fn hash2(c: vec2f) -> vec2f {
   var n = bitcast<vec2u>(vec2i(c)) * vec2u(1597334673u, 3812015801u);
   let h = (n.x ^ n.y) * 1597334673u;
@@ -66,178 +66,31 @@ fn fbm(p: vec2f) -> f32 {
   }
   return s;
 }
-
-// 1 below the line y = edge, softened over one pixel of a large print.
-fn below(y: f32, edge: f32) -> f32 { return smoothstep(-0.0016, 0.0016, y - edge); }
-
-fn clouds(p: vec2f, cover: f32) -> f32 {
-  return smoothstep(cover, cover + 0.36, fbm(vec2f(p.x * 1.7, p.y * 5.2) + vec2f(3.0, 1.0)));
-}
-
-// A bay on a clear morning, seen from the grass of a headland.
-fn bay(p: vec2f) -> vec3f {
-  let horizon = 0.40;
-  var c = mix(vec3f(0.36, 0.60, 0.80), vec3f(0.86, 0.91, 0.90), smoothstep(-0.05, horizon, p.y));
-  c = mix(c, vec3f(0.97, 0.96, 0.93), clouds(p, 0.46) * 0.75);
-  // The sea: darker far out, with bands of wind, turquoise over the shallows.
-  let depth = max(p.y - horizon, 0.0) + 0.004;
-  let shore = 0.475 + 0.42 * pow(max(1.72 - p.x, 0.0) / 1.1, 1.9) + 0.03 * (fbm(vec2f(p.x * 5.0, 2.0)) - 0.5);
-  let near = smoothstep(0.20, 0.0, shore - p.y);
-  var sea = mix(vec3f(0.07, 0.31, 0.46), vec3f(0.10, 0.44, 0.54), smoothstep(0.0, 0.34, depth));
-  sea = mix(sea, vec3f(0.35, 0.68, 0.66), near * 0.85);
-  let swell = fbm(vec2f(p.x * 5.0 / (depth + 0.12), 2.6 / depth));
-  sea *= 0.86 + 0.30 * swell;
-  sea += vec3f(0.30, 0.30, 0.27) * smoothstep(0.62, 0.86, swell) * smoothstep(0.5, 0.0, abs(p.x - 1.05)) * 0.8;
-  c = mix(c, sea, below(p.y, horizon));
-  // Two far capes, paler with distance.
-  let far = horizon - 0.055 * smoothstep(1.02, 1.60, p.x) - 0.020 * fbm(vec2f(p.x * 9.0, 4.0)) * smoothstep(0.96, 1.2, p.x);
-  c = mix(c, vec3f(0.47, 0.60, 0.67), below(p.y, far) * (1.0 - below(p.y, horizon + 0.002)) * step(0.98, p.x));
-  // Surf along the sand.
-  let foam = fbm(vec2f(p.x * 16.0, p.y * 30.0));
-  let surf = smoothstep(0.030, 0.0, abs(shore - p.y - 0.022 + (foam - 0.5) * 0.034));
-  c = mix(c, vec3f(0.96, 0.97, 0.95), surf * 0.9);
-  let sand = mix(vec3f(0.86, 0.76, 0.60), vec3f(0.72, 0.60, 0.45), fbm(p * 14.0));
-  c = mix(c, sand, below(p.y, shore));
-  // The headland on the left: lit from the right, scrub on top, rock below.
-  let top = 0.26 + 0.48 * smoothstep(0.10, 1.00, p.x) + 0.17 * p.x * p.x - 0.05 * fbm(vec2f(p.x * 6.0, 9.0)) - 0.012 * noise(vec2f(p.x * 70.0, 3.0));
-  let rock = fbm(vec2f(p.x * 9.0 + p.y * 5.0, p.y * 4.0 - p.x * 6.0));
-  let scrub = fbm(p * vec2f(44.0, 58.0));
-  let fold = fbm(vec2f(p.x * 4.0 + p.y * 3.0, p.y * 2.4 - p.x * 2.0) + vec2f(2.0));
-  var land = mix(vec3f(0.25, 0.32, 0.17), vec3f(0.47, 0.50, 0.27), smoothstep(0.30, 0.70, scrub * 0.45 + fold * 0.55));
-  land = mix(land, mix(vec3f(0.42, 0.35, 0.27), vec3f(0.68, 0.57, 0.44), smoothstep(0.35, 0.65, rock)), smoothstep(0.50, 0.66, rock) * smoothstep(0.05, 0.20, p.y - top) * 0.6);
-  land *= 0.72 + 0.42 * smoothstep(0.0, 0.9, p.x + 0.3 * fold);
-  c = mix(c, land, below(p.y, top));
-  // Grass in front, close and dark, so the eye goes over it.
-  let blades = noise(vec2f(p.x * 150.0 + p.y * 40.0, 1.0)) * 0.05 + noise(vec2f(p.x * 46.0 - p.y * 20.0, 5.0)) * 0.05;
-  let bank = 0.99 - 0.10 * smoothstep(0.7, 0.0, p.x) - 0.10 * smoothstep(0.9, 1.6, p.x) - blades;
-  let grass = mix(vec3f(0.15, 0.19, 0.10), vec3f(0.38, 0.38, 0.19), noise(vec2f(p.x * 120.0 + p.y * 36.0, p.y * 9.0)) * smoothstep(0.0, 0.10, p.y - bank + 0.05));
-  c = mix(c, grass, below(p.y, bank));
-  // A lighthouse on the slope.
-  let l = p - vec2f(0.335, 0.262);
-  let wall = 0.0135 + 0.05 * max(l.y + 0.11, 0.0) * 0.5;
-  let tower = (1.0 - smoothstep(wall - 0.001, wall + 0.001, abs(l.x))) * step(-0.108, l.y) * step(l.y, 0.055);
-  c = mix(c, mix(vec3f(0.98, 0.96, 0.92), vec3f(0.62, 0.68, 0.76), smoothstep(0.004, -0.012, l.x)), tower);
-  let lamp = (1.0 - smoothstep(0.0105, 0.0125, abs(l.x))) * step(-0.134, l.y) * step(l.y, -0.108);
-  c = mix(c, vec3f(0.24, 0.29, 0.33), lamp);
-  let roof = (1.0 - smoothstep(-0.001, 0.001, abs(l.x) - 0.016 * (l.y + 0.158) / 0.024)) * step(-0.158, l.y) * step(l.y, -0.133);
-  return mix(c, vec3f(0.72, 0.20, 0.14), roof);
-}
-
-// A peak over a lake after sunset; the lower half is its reflection.
-fn lake(p: vec2f) -> vec3f {
-  let line = 0.60;
-  let wet = step(line, p.y);
-  let ripple = (noise(vec2f(p.x * 14.0, p.y * 190.0)) - 0.5) * 0.016 * wet * smoothstep(line, 1.0, p.y);
-  let q = vec2f(p.x + ripple * 1.4, mix(p.y, line - (p.y - line) * 0.92 + ripple, wet));
-  var c = mix(vec3f(0.36, 0.42, 0.58), vec3f(0.95, 0.70, 0.56), smoothstep(0.02, 0.50, q.y));
-  c = mix(c, vec3f(0.98, 0.83, 0.68), smoothstep(0.36, 0.60, q.y) * 0.7);
-  c = mix(c, vec3f(0.93, 0.62, 0.55), clouds(q, 0.50) * 0.45 * smoothstep(0.55, 0.1, q.y));
-  let x = q.x - 0.93;
-  let peak = 0.17 + 0.60 * pow(abs(x) + 0.012, 0.86) - 0.05 * exp(-x * x * 400.0) * 0.3 + (fbm(vec2f(q.x * 9.0, 1.0)) - 0.5) * 0.05;
-  let gully = fbm(vec2f(x / (q.y - 0.05) * 3.4, q.y * 2.2 + 5.0));
-  let snow = smoothstep(0.045, -0.045, q.y - 0.34 - (gully - 0.5) * 0.26);
-  var hill = mix(vec3f(0.27, 0.29, 0.40), vec3f(0.47, 0.42, 0.49), smoothstep(-0.14, 0.12, x + (gully - 0.5) * 0.24));
-  hill = mix(hill, mix(vec3f(0.55, 0.60, 0.75), vec3f(0.99, 0.84, 0.77), smoothstep(-0.05, 0.05, x + (gully - 0.5) * 0.18)), snow);
-  hill = mix(hill, vec3f(0.80, 0.62, 0.58), smoothstep(0.34, 0.60, q.y) * 0.55);
-  c = mix(c, hill, below(q.y, peak));
-  let ridge = 0.505 - 0.07 * fbm(vec2f(q.x * 2.6, 7.0)) + 0.02 * q.x;
-  c = mix(c, mix(vec3f(0.30, 0.31, 0.40), vec3f(0.56, 0.47, 0.50), smoothstep(0.45, 0.60, q.y)), below(q.y, ridge));
-  let trees = 0.590 - 0.030 * noise(vec2f(q.x * 5.0, 2.0)) - 0.024 * noise(vec2f(q.x * 95.0, 4.0));
-  c = mix(c, vec3f(0.10, 0.13, 0.17), below(q.y, trees));
-  c = mix(c, c * vec3f(0.74, 0.78, 0.88) + vec3f(0.02, 0.03, 0.05), wet);
-  c += vec3f(0.26, 0.17, 0.12) * wet * smoothstep(0.012, 0.0, p.y - line) * 0.6;
-  // Reeds at the near shore.
-  let shore = 1.02 - 0.16 * smoothstep(0.75, 0.0, p.x) - 0.05 * noise(vec2f(p.x * 6.0, 8.0));
-  let reed = noise(vec2f(p.x * 130.0 - p.y * 16.0, 2.0)) * 0.10 * smoothstep(0.95, 0.1, p.x);
-  return mix(c, mix(vec3f(0.07, 0.08, 0.10), vec3f(0.44, 0.27, 0.16), noise(vec2f(p.x * 170.0 - p.y * 20.0, 6.0)) * smoothstep(0.12, 0.0, p.y - shore + reed)), below(p.y, shore - reed));
-}
-
-// How high the spruces of one row reach at x.
-fn spruces(x: f32, every: f32, tall: f32, seed: f32) -> f32 {
-  var high = 0.0;
-  let cell = floor(x / every);
-  for (var i = -1; i <= 1; i++) {
-    let h = hash2(vec2f(cell + f32(i), seed));
-    let at = abs(x / every - cell - f32(i) - 0.25 - 0.5 * h.x) * every;
-    let size = tall * (0.45 + 0.75 * h.y);
-    let bough = abs(fract(at / size * 26.0 + h.x) - 0.5);
-    high = max(high, size * (1.0 - pow(at / (size * 0.21), 0.82)) - bough * size * 0.085);
-  }
-  return high;
-}
-
-// Spruce slopes, row behind row, in the fog of an early morning.
-fn forest(p: vec2f) -> vec3f {
-  var c = mix(vec3f(0.74, 0.79, 0.77), vec3f(0.93, 0.89, 0.79), smoothstep(0.9, 0.1, distance(p, vec2f(1.12, 0.14))));
-  for (var i = 0; i < 6; i++) {
-    let k = f32(i) / 5.0;
-    let ground = 0.26 + 0.70 * k * k * 0.72 + 0.20 * k + 0.17 * (fbm(vec2f(p.x * (1.1 + k) + 3.7 * f32(i), f32(i))) - 0.5) + (0.10 - 0.2 * fract(f32(i) * 0.5) * 2.0 * 0.5) * (p.x - 0.8) * (1.0 - 0.4 * k);
-    let edge = ground - spruces(p.x + k * 0.37, 0.020 + 0.075 * k * k, 0.045 + 0.26 * k * k, 11.0 + f32(i));
-    var tone = mix(vec3f(0.62, 0.70, 0.69), vec3f(0.055, 0.115, 0.105), pow(k, 0.62));
-    tone *= 0.88 + 0.24 * fbm(p * vec2f(20.0, 44.0) + vec2f(k * 9.0));
-    let fog = smoothstep(-0.02, 0.24, p.y - ground) * (1.0 - 0.72 * k) * (0.62 + 0.5 * fbm(vec2f(p.x * 2.4 + k * 5.0, p.y * 5.0)));
-    c = mix(c, mix(tone, vec3f(0.84, 0.85, 0.80), clamp(fog, 0.0, 1.0)), below(p.y, edge));
-  }
-  return c;
-}
-
-// Dunes in low sun: every crest has a lit side and a side in shadow.
-fn dunes(p: vec2f) -> vec3f {
-  var c = mix(vec3f(0.25, 0.45, 0.66), vec3f(0.88, 0.80, 0.70), smoothstep(-0.10, 0.46, p.y));
-  for (var i = 0; i < 4; i++) {
-    let k = f32(i) / 3.0;
-    let f = 1.25 - 0.45 * k;
-    let s = p.x * f + 1.9 * f32(i) + 0.4;
-    let wave = 0.5 + 0.5 * sin(s * 3.1 + 0.8 * sin(s * 1.7));
-    let crest = 0.36 + 0.46 * k - (0.07 + 0.17 * k) * pow(wave, 1.5);
-    let down = p.y - crest;
-    // The shadow falls from the summit along a curving ridge line.
-    let ridge = sin(s * 3.1 + 0.8 * sin(s * 1.7) + down * (5.0 - 2.0 * k) + 0.25 * (noise(vec2f(down * 14.0, k * 7.0)) - 0.5));
-    let turn = cos(s * 3.1 + 0.8 * sin(s * 1.7) + down * (5.0 - 2.0 * k));
-    let lit = smoothstep(-0.05, 0.05, turn + 0.06 * ridge);
-    let grain = sin((p.y * 95.0 + p.x * 18.0 + 5.0 * fbm(p * 4.0)) * (1.6 - 0.8 * k)) * smoothstep(0.25, 0.9, k);
-    var sand = mix(vec3f(0.34, 0.19, 0.15), vec3f(0.91, 0.59, 0.33), lit);
-    sand *= 0.94 + 0.12 * fbm(p * vec2f(9.0, 20.0)) + 0.035 * grain;
-    sand = mix(sand, vec3f(0.89, 0.74, 0.62), (1.0 - k) * 0.50);
-    c = mix(c, sand, below(p.y, crest));
-  }
-  return c;
-}
-
-fn scene_color(scene: f32, uv: vec2f) -> vec3f {
-  let p = vec2f(uv.x * 1.6, uv.y);
-  if (scene < 0.5) { return bay(p); }
-  if (scene < 1.5) { return lake(p); }
-  if (scene < 2.5) { return forest(p); }
-  return dunes(p);
-}
 `;
 
 /** One frame: paper on which the picture comes up as `load` goes from 0 to 1. */
 const PICTURE = /* wgsl */ `
-struct Uniforms { scene: f32, x: f32, y: f32, zoom: f32, load: f32 }
-${SCENES}
+struct Uniforms { load: f32, seed: f32 }
+${NOISE}
 fn shade(uv: vec2f) -> vec4f {
-  var color = vec3f(0.0);
-  if (uniforms.scene < 0.0) {
-    let half = vec2f(0.5) / (nsh.size * nsh.scale);
-    color = sample_content(clamp(uv, half, vec2f(1.0) - half)).rgb;
-  } else {
-    color = scene_color(uniforms.scene, vec2f(uniforms.x, uniforms.y) + (uv - vec2f(0.5)) * vec2f(0.9375, 1.0) / uniforms.zoom);
-  }
+  let half = vec2f(0.5) / (nsh.size * nsh.scale);
+  let picture = sample_content(clamp(uv, half, vec2f(1.0) - half));
+  // Blank paper as long as the picture is not there to read.
+  let blank = vec3f(0.80, 0.775, 0.735);
+  let color = picture.rgb + blank * (1.0 - picture.a);
   if (uniforms.load >= 1.0) { return vec4f(color, 1.0); }
   // The dense parts come first, and not everywhere at the same pace.
   let tone = dot(color, vec3f(0.30, 0.56, 0.14));
-  let bath = fbm(uv * vec2f(3.0, 2.0) + vec2f(uniforms.x * 9.0, uniforms.scene * 5.0)) - 0.5;
+  let bath = fbm(uv * vec2f(3.0, 2.0) + vec2f(uniforms.seed * 9.0, uniforms.seed * 5.0)) - 0.5;
   let shown = smoothstep(0.0, 1.0, uniforms.load * 1.75 - 0.62 * tone - 0.10 + bath * 0.30 * (1.0 - uniforms.load));
-  let paper = vec3f(0.80, 0.775, 0.735) - vec3f(0.035) * (bath + 0.5);
+  let paper = blank - vec3f(0.035) * (bath + 0.5);
   return vec4f(mix(paper, color * mix(vec3f(1.10, 0.98, 0.90), vec3f(1.0), uniforms.load), shown), 1.0);
 }`;
 
 /** A loop of red grease pencil around a frame, drawn as `drawn` goes to 1. */
 const PENCIL = /* wgsl */ `
 struct Uniforms { drawn: f32, seed: f32, zoom: f32 }
-${SCENES}
+${NOISE}
 fn loop_at(t: f32, half: vec2f) -> vec2f {
   let s = uniforms.seed;
   let a = -2.45 + 0.35 * sin(s * 5.0) + t * 6.95;
@@ -271,6 +124,54 @@ fn shade(uv: vec2f) -> vec4f {
   return vec4f(vec3f(0.93, 0.23, 0.15) * (0.92 + 0.12 * wax), on);
 }`;
 
+/**
+ * The loupe: a thick round piece of clear glass. Its content is two pictures
+ * side by side: the sheet enlarged, and the sheet as it lies there. The flat
+ * middle shows the first; in the rim the enlarged sheet runs together into the
+ * one outside, so the strips bend round it.
+ */
+const LOUPE = /* wgsl */ `
+struct Uniforms { zoom: f32 }
+const RIM = 0.27;
+const LIGHT = vec2f(-0.55, -0.835);
+
+fn enlarged(q: vec2f) -> vec3f { return sample_content(vec2f(0.25 + q.x * 0.249, 0.5 + q.y * 0.498)).rgb; }
+fn plain(q: vec2f) -> vec3f { return sample_content(vec2f(0.75 + q.x * 0.249, 0.5 + q.y * 0.498)).rgb; }
+
+// What lies at s, in radii of the glass on the sheet itself.
+fn sheet(s: vec2f) -> vec3f {
+  let near = s * uniforms.zoom;
+  let sharp = 1.0 - smoothstep(0.80, 0.97, length(near));
+  if (sharp <= 0.0) { return plain(s); }
+  return mix(plain(s), enlarged(near), sharp);
+}
+
+fn shade(uv: vec2f) -> vec4f {
+  let p = vec2f(uv.x * 4.0 - 1.0, uv.y * 2.0 - 1.0);
+  let r = length(p);
+  let edge = 1.0 / (nsh.size.y * 0.5 * nsh.scale);
+  if (uv.x > 0.5 || r > 1.0 + edge) { return vec4f(0.0); }
+  let n = p / max(r, 0.001);
+  // The rim is rounded like a quarter of a circle: the light bends more and more towards the outline.
+  let x = clamp((r - (1.0 - RIM)) / RIM, 0.0, 1.0);
+  let lens = 1.0 - sqrt(max(1.0 - x * x, 0.0));
+  let far = r / uniforms.zoom + lens * (1.0 - 1.0 / uniforms.zoom) * 0.985;
+  // Colors part a little where it bends most.
+  let part = 0.016 * lens;
+  var color = vec3f(sheet(n * (far - part)).r, sheet(n * far).g, sheet(n * min(far + part, 0.995)).b);
+  let toward = dot(n, LIGHT);
+  // The far side of the rim is in its own shade, the near one takes the light.
+  color *= 1.0 - 0.34 * smoothstep(0.25, 1.0, x) * smoothstep(-0.2, -1.0, toward);
+  color *= 1.0 - 0.10 * smoothstep(0.0, 0.5, x) * (1.0 - x);
+  color += vec3f(0.16) * smoothstep(0.35, 0.95, x) * smoothstep(0.1, 1.0, toward);
+  let points = (1.0 - r) * nsh.size.y * 0.5;
+  let line = smoothstep(1.7, 0.5, abs(points - 1.1));
+  color = mix(color, vec3f(1.0), 0.92 * line * smoothstep(0.35, 0.95, toward));
+  color = mix(color, vec3f(1.0), 0.34 * line * smoothstep(0.75, 1.0, -toward));
+  color *= 1.0 - 0.45 * smoothstep(1.1, 0.0, points) * smoothstep(0.4, -0.4, toward);
+  return vec4f(color, smoothstep(1.0 + edge, 1.0 - edge, r));
+}`;
+
 const MB = 1024 * 1024;
 const LARGEST = 25 * MB;
 const RATIO = 1.5;
@@ -280,11 +181,9 @@ type Status = "waiting" | "uploading" | "failed" | "unreadable" | "done";
 interface Frame {
   name: string;
   bytes: number;
-  /** One of the drawn landscapes, or -1 for a picture at `src`. */
-  scene: number;
-  /** The part of the landscape: its middle, and how close. */
-  part: [x: number, y: number, zoom: number];
-  src?: string;
+  src: string;
+  /** What is on it. */
+  alt?: string;
   status: Signal<Status>;
   /** 0 to 1. */
   sent: Signal<number>;
@@ -297,21 +196,21 @@ interface Frame {
   drawn: AnimatedValue;
 }
 
-const frame = (name: string, megabytes: number, scene: number, part: Frame["part"], more?: Partial<Frame>): Frame => ({
-  name, bytes: megabytes * MB, scene, part, status: signal<Status>("waiting"), sent: signal(0), marked: signal(false), kept: signal(false),
+const frame = (name: string, megabytes: number, src: string, more?: Partial<Frame>): Frame => ({
+  name, bytes: megabytes * MB, src, status: signal<Status>("waiting"), sent: signal(0), marked: signal(false), kept: signal(false),
   load: createAnimatedValue(0), drawn: createAnimatedValue(0), ...more,
 });
 
-/** Every motif twice, as on any roll: one of them has to be chosen. */
+/** A morning at the market. Some things were taken twice, as on any roll: one of them has to be chosen. */
 const sampleRoll = () => [
-  frame("Headland.jpg", 4.2, 0, [0.47, 0.5, 1]),
-  frame("Headland, closer.jpg", 3.8, 0, [0.33, 0.385, 1.7]),
-  frame("Lake, last light.jpg", 5.1, 1, [0.52, 0.5, 1]),
-  frame("Lake, the peak.jpg", 4.6, 1, [0.58, 0.36, 1.75]),
-  frame("Fog.jpg", 3.4, 2, [0.5, 0.5, 1]),
-  frame("Fog, the far slope with the first sun.jpg", 6.2, 2, [0.64, 0.36, 1.6], { drops: 0.55 }),
-  frame("Dunes.jpg", 4.9, 3, [0.5, 0.5, 1]),
-  frame("Dunes, one crest.jpg", 3.1, 3, [0.38, 0.6, 1.7]),
+  frame("Mangoes.jpg", 4.2, "/effects/photos/roll-mangoes.webp", { alt: "Mangoes and pomegranates in the morning sun" }),
+  frame("Mangoes, closer.jpg", 3.8, "/effects/photos/roll-mangoes-closer.webp", { alt: "A few mangoes, half in the shade" }),
+  frame("Limes.jpg", 5.1, "/effects/photos/roll-limes-in-rows.webp", { alt: "Apples, limes and pomegranates in rows" }),
+  frame("Limes, closer.jpg", 4.6, "/effects/photos/roll-limes.webp", { alt: "Limes between apples and pomegranates" }),
+  frame("The stall.jpg", 3.4, "/effects/photos/roll-stall.webp", { alt: "Vegetables and mushrooms in crates" }),
+  frame("Raisins, dates.jpg", 6.2, "/effects/photos/roll-dates.webp", { alt: "Boxes of raisins and dates with their prices", drops: 0.55 }),
+  frame("Papayas.jpg", 4.9, "/effects/photos/roll-papayas.webp", { alt: "Papayas, cut in half" }),
+  frame("Plums.jpg", 3.1, "/effects/photos/roll-plums.webp", { alt: "Yellow and green plums" }),
 ];
 
 // ---- Uploading -------------------------------------------------------------
@@ -472,30 +371,20 @@ type Sheet = ReturnType<typeof sheetOf>;
 
 // ---- The loupe -------------------------------------------------------------
 
-/** Where it looks, as native values, and which frames it sees. */
-function createLoupe(sheet: () => Sheet, radius: number, zoom: number) {
+/** Where it looks, as native values. */
+function createLoupe(radius: number, zoom: number) {
   const x = createAnimatedValue(0);
   const y = createAnimatedValue(0);
   /** How far above the finger it is, so that the finger hides nothing. */
   const above = createAnimatedValue(0);
   const shown = createAnimatedValue(0);
   const open = signal(false);
-  const sees = signal("");
   const show = (to: number) => shown.timing(to, { duration: reduceMotion() ? 0 : to ? 130 : 110, easing: Easing.out(Easing.cubic) });
   return {
     x, y, above, shown, open, radius, zoom,
-    sees: () => (sees() ? sees().split(",").map(Number) : []),
     look(to: { x: number; y: number }) {
       x.set(to.x);
       y.set(to.y);
-      const { wide, high, rows, columns, at } = sheet();
-      const reach = radius / zoom;
-      const seen: number[] = [];
-      for (let i = 0; i < rows * columns; i++) {
-        const f = at(i);
-        if (to.x > f.x - reach && to.x < f.x + wide + reach && to.y > f.y - reach && to.y < f.y + high + reach) seen.push(i);
-      }
-      sees.set(seen.join(","));
     },
     show(overFinger: boolean) {
       above.set(overFinger ? radius + 34 : 0);
@@ -513,12 +402,14 @@ type LoupeState = ReturnType<typeof createLoupe>;
 
 // ---- Parts -----------------------------------------------------------------
 
-const PAGE = "#e8ebe7";
-const INK = "#1c211d";
-const MUTED = "#59615a";
+const PAGE = "#f1f1ef";
+const INK = "#1c1b1a";
+const MUTED = "#5f5d5a";
 const FILM = "#1a1715";
 const AMBER = "#f3b765";
 const DIM = "#b0a698";
+/** The paper before a picture shows. */
+const BLANK = "#ccc6bb";
 const RED = "#a8281b";
 const TOUCH = platform.desktop ? 36 : 44;
 const FOCUS = { outlineWidth: 2, outlineColor: "#2b6fd6", outlineOffset: 2 } as const;
@@ -529,17 +420,12 @@ function Picture(props: { frame: Frame; width: number; onError?: () => void }) {
     <ShaderEffect
       source={PICTURE}
       uniforms={{
-        scene: props.frame.scene,
-        x: props.frame.part[0],
-        y: props.frame.part[1],
-        zoom: props.frame.part[2],
         load: props.frame.load,
+        seed: (props.frame.bytes % 997) / 997,
       }}
       style={size()}
     >
-      <If when={props.frame.src}>
-        <Image src={props.frame.src!} onError={props.onError} style={{ ...size(), objectFit: "cover" }} />
-      </If>
+      <Image src={props.frame.src} onError={props.onError} style={{ ...size(), objectFit: "cover" }} />
     </ShaderEffect>
   );
 }
@@ -609,11 +495,49 @@ function Strips(props: { sheet: Sheet; zoom: number }) {
 
 function Loupe(props: { loupe: LoupeState; sheet: Sheet; frames: Frame[] }) {
   const { x, y, above, shown, radius, zoom } = props.loupe;
-  // The point it looks at stays in its middle, however large it shows it.
-  const inside = (value: AnimatedValue) =>
-    value.interpolate({ inputRange: [0, 1000], outputRange: [radius, radius - 1000 * zoom], extrapolate: "extend" });
   const place = (value: AnimatedValue) =>
     value.interpolate({ inputRange: [0, 1000], outputRange: [-radius, 1000 - radius], extrapolate: "extend" });
+  /** The sheet, so many times as large, with the point looked at in the middle of its half. */
+  const half = (left: number, times: number) => {
+    const inside = (value: AnimatedValue) =>
+      value.interpolate({ inputRange: [0, 1000], outputRange: [radius, radius - 1000 * times], extrapolate: "extend" });
+    return (
+      <View style={{ position: "absolute", left, top: 0, width: radius * 2, height: radius * 2, overflow: "hidden", backgroundColor: PAGE }}>
+        <View
+          style={{
+            position: "absolute",
+            left: 0,
+            top: 0,
+            width: props.sheet.width * times,
+            height: props.sheet.height * times,
+            transform: [{ translateX: inside(x) }, { translateY: inside(y) }],
+          }}
+        >
+          <Strips sheet={props.sheet} zoom={times} />
+          {/* All of them, always: a picture first drawn under the moving glass would hold it up. */}
+          <Each of={props.frames}>
+            {(f, i) => (
+              <View style={{ position: "absolute", left: props.sheet.at(i()).x * times, top: props.sheet.at(i()).y * times }}>
+                {/* Plain: a shader's picture leaves out the shaders in it. */}
+                <View style={{ backgroundColor: BLANK }}>
+                  <Image
+                    src={f().src}
+                    style={{
+                      width: props.sheet.wide * times,
+                      height: (props.sheet.wide * times) / RATIO,
+                      objectFit: "cover",
+                      opacity: f().load,
+                    }}
+                  />
+                </View>
+                <Pencil frame={f()} seed={i()} width={props.sheet.wide * times} zoom={times} />
+              </View>
+            )}
+          </Each>
+        </View>
+      </View>
+    );
+  };
   return (
     <View
       accessibilityElementsHidden
@@ -627,7 +551,7 @@ function Loupe(props: { loupe: LoupeState; sheet: Sheet; frames: Frame[] }) {
         zIndex: 3,
         pointerEvents: "none",
         opacity: shown,
-        boxShadow: "0 0 0 5px #f7f8f6, 0 0 0 6px #1c211d40, 0 14px 30px #1c211d59",
+        boxShadow: "0 12px 26px #00000073, 0 3px 7px #00000059",
         transform: [
           { translateX: place(x) },
           { translateY: place(y).add(above.interpolate({ inputRange: [0, 1000], outputRange: [0, -1000] })) },
@@ -635,28 +559,10 @@ function Loupe(props: { loupe: LoupeState; sheet: Sheet; frames: Frame[] }) {
         ],
       }}
     >
-      <View style={{ width: radius * 2, height: radius * 2, borderRadius: radius, overflow: "hidden", backgroundColor: PAGE }}>
-        <View
-          style={{
-            position: "absolute",
-            left: 0,
-            top: 0,
-            width: props.sheet.width * zoom,
-            height: props.sheet.height * zoom,
-            transform: [{ translateX: inside(x) }, { translateY: inside(y) }],
-          }}
-        >
-          <Strips sheet={props.sheet} zoom={zoom} />
-          <Each of={props.loupe.sees().filter((i) => i < props.frames.length)}>
-            {(i) => (
-              <View style={{ position: "absolute", left: props.sheet.at(i()).x * zoom, top: props.sheet.at(i()).y * zoom }}>
-                <Picture frame={props.frames[i()]!} width={props.sheet.wide * zoom} />
-                <Pencil frame={props.frames[i()]!} seed={i()} width={props.sheet.wide * zoom} zoom={zoom} />
-              </View>
-            )}
-          </Each>
-        </View>
-      </View>
+      <ShaderEffect source={LOUPE} uniforms={{ zoom }} style={{ width: radius * 4, height: radius * 2 }}>
+        {half(0, zoom)}
+        {half(radius * 2, 1)}
+      </ShaderEffect>
     </View>
   );
 }
@@ -734,7 +640,7 @@ function Action(props: { ref?: (ref: ViewRef) => void; children: string; onPress
       ref={(r) => props.ref?.(r)}
       onPress={props.onPress}
       disabled={props.disabled}
-      hoverStyle={{ backgroundColor: props.solid ? "#343c36" : "#d3d9d2" }}
+      hoverStyle={{ backgroundColor: props.solid ? "#3b3937" : "#d6d5d1" }}
       activeStyle={{ scale: 0.97 }}
       focusVisibleStyle={FOCUS}
       style={{
@@ -743,7 +649,7 @@ function Action(props: { ref?: (ref: ViewRef) => void; children: string; onPress
         borderRadius: 9,
         alignItems: "center",
         justifyContent: "center",
-        backgroundColor: props.disabled ? "#d9ded8" : props.solid ? INK : "#dce1db",
+        backgroundColor: props.disabled ? "#e0dfdb" : props.solid ? INK : "#e3e2de",
         transitionProperty: "colors, transform",
         transitionDuration: 130,
       }}
@@ -759,12 +665,12 @@ function Action(props: { ref?: (ref: ViewRef) => void; children: string; onPress
 
 function App() {
   setColorScheme("light");
-  const ALBUM = "Coast walk";
+  const ALBUM = "Saturday market";
   const roll = createRoll(ALBUM);
   const { frames, said, chosen } = roll;
   const width = () => Math.min(880, windowSize().width - (windowSize().width < 520 ? 20 : 48));
   const sheet = () => sheetOf(width(), frames().length);
-  const loupe = createLoupe(sheet, 88, 2.6);
+  const loupe = createLoupe(88, 2.6);
 
   // A roll that is on its way: two frames there, the rest coming.
   const start = () => {
@@ -813,7 +719,7 @@ function App() {
   const take = (files: { file: File | null; name: string; type: string }[]) => {
     const pictures = files.filter((f) => f.file && f.type.startsWith("image/"));
     const fine = pictures.filter((f) => f.file!.size <= LARGEST);
-    if (fine.length) roll.add(fine.map((f) => frame(f.name, f.file!.size / MB, -1, [0.5, 0.5, 1], { src: URL.createObjectURL(f.file!) })));
+    if (fine.length) roll.add(fine.map((f) => frame(f.name, f.file!.size / MB, URL.createObjectURL(f.file!))));
     const no = files.length - fine.length;
     if (no)
       roll.say(

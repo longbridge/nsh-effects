@@ -5,8 +5,8 @@
 //
 // What to take: `createCamera` keeps a point of the map under a point of the
 // screen, through gestures and springs. `MAP` says where everything lies, for
-// the shader and for the labels alike. The photos are drawn; put real ones in
-// by drawing thumbnails at `placeOf(photo)`.
+// `Photos` and `Labels` alike. `Photos` draws from one sheet of small pictures
+// and loads a large one only for the photo that is opened.
 import {
   announce,
   Animated,
@@ -20,7 +20,6 @@ import {
   reduceMotion,
   Scroll,
   setColorScheme,
-  Shader,
   signal,
   Text,
   View,
@@ -35,16 +34,134 @@ const YEARS = [2023, 2024, 2025, 2026];
 const MONTHS = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
 const DAYS = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 
-/** What the photos of an outing show, and where that could have been. */
-const MOTIFS = [
-  { name: "sea", places: ["Marrow Bay", "Sandhook", "Low Point"] },
-  { name: "peaks", places: ["Tarn Pass", "Grey Horn", "Upper Vell"] },
-  { name: "hills", places: ["Orchard Hill", "Fenwick Downs", "Millbrook"] },
-  { name: "pines", places: ["Nordwood", "Elk Hollow", "Pine Ridge"] },
-  { name: "harbour", places: ["Old Harbour", "Quayside", "Lantern Row"] },
-  { name: "flowers", places: ["The garden", "Glasshouse", "Balcony"] },
-  { name: "table", places: ["Home", "Corner cafe", "Sunday table"] },
+/** All pictures small on one sheet, in the order of `OCCASIONS`. */
+const SHEET = { src: "/effects/photos/photo-years-sheet.webp", columns: 8, cell: 200 };
+
+/** A picture by itself: the square part of a photograph, in its pixels, and what it shows. */
+interface Shot { src: string; part: [x: number, y: number, size: number]; shows: string }
+
+/** Pictures taken together. Without months it can be at any time of the year. */
+interface Occasion { place: string; months: number[]; shots: Shot[] }
+
+const OCCASIONS: Occasion[] = [
+  {
+    place: "The island",
+    months: [10, 11, 0, 1, 2],
+    shots: [
+      { src: "/effects/photos/village-shore.webp", part: [0, 280, 1067], shows: "Red cabins under a steep rock" },
+      { src: "/effects/photos/village-cape.webp", part: [400, 0, 960], shows: "The village on its cape in the snow" },
+      { src: "/effects/photos/village-snowfield.webp", part: [450, 150, 760], shows: "A red hut between snow and water" },
+      { src: "/effects/photos/village-yellow.webp", part: [140, 480, 980], shows: "A yellow house at the water" },
+      { src: "/effects/photos/village-evening.webp", part: [0, 380, 1067], shows: "Red cabins across the dark bay" },
+      { src: "/effects/photos/village-red.webp", part: [130, 200, 860], shows: "Red cabins on stilts" },
+      { src: "/effects/photos/village-dawn.webp", part: [420, 60, 900], shows: "The village before sunrise" },
+      { src: "/effects/photos/village-harbour.webp", part: [0, 450, 1068], shows: "The harbour, quite still" },
+      { src: "/effects/photos/village-yellow.webp", part: [470, 740, 420], shows: "The yellow house from closer" },
+      { src: "/effects/photos/village-cape.webp", part: [560, 400, 440], shows: "Snow on the red roofs" },
+    ],
+  },
+  {
+    place: "The windy coast",
+    months: [2, 3, 4, 5, 6, 7, 8],
+    shots: [
+      { src: "/effects/photos/coast-cliffs.webp", part: [200, 0, 1067], shows: "Cliffs in the mist, white flowers in front" },
+      { src: "/effects/photos/coast-pebbles.webp", part: [500, 0, 1067], shows: "A dark pebble beach" },
+      { src: "/effects/photos/coast-cove.webp", part: [533, 0, 1067], shows: "A turquoise cove under green slopes" },
+      { src: "/effects/photos/coast-headland.webp", part: [350, 0, 1067], shows: "A mossy headland in the surf" },
+      { src: "/effects/photos/coast-black-sand.webp", part: [400, 0, 919], shows: "A long beach of black sand" },
+      { src: "/effects/photos/lighthouse.webp", part: [560, 0, 1021], shows: "A red and white lighthouse" },
+      { src: "/effects/photos/lighthouse.webp", part: [860, 180, 440], shows: "The lighthouse from closer" },
+      { src: "/effects/photos/coast-cove.webp", part: [100, 420, 600], shows: "The water in the cove" },
+    ],
+  },
+  {
+    place: "On the road",
+    months: [4, 5, 6, 7, 8, 9],
+    shots: [
+      { src: "/effects/photos/trip-dunes.webp", part: [0, 400, 1067], shows: "Dunes in the evening sun" },
+      { src: "/effects/photos/trip-canyon.webp", part: [0, 533, 1067], shows: "Someone in a red canyon" },
+      { src: "/effects/photos/trip-larches.webp", part: [300, 0, 1067], shows: "Clouds in a forest slope" },
+      { src: "/effects/photos/trip-lake.webp", part: [0, 480, 1079], shows: "A foggy lake with a single mast" },
+      { src: "/effects/photos/trip-cabin.webp", part: [0, 200, 1037], shows: "A lit cabin between tall firs" },
+      { src: "/effects/photos/trip-dunes.webp", part: [250, 430, 560], shows: "The edge of a dune" },
+      { src: "/effects/photos/trip-canyon.webp", part: [320, 900, 480], shows: "The one in the canyon from closer" },
+      { src: "/effects/photos/trip-larches.webp", part: [900, 440, 560], shows: "Yellow larches among the firs" },
+    ],
+  },
+  {
+    place: "Evenings out",
+    months: [8, 9, 10, 11, 0],
+    shots: [
+      { src: "/effects/photos/trip-town-lamps.webp", part: [0, 500, 1067], shows: "Lights across an old street" },
+      { src: "/effects/photos/terrace-lights.webp", part: [0, 360, 1200], shows: "A string of lights at a white house" },
+      { src: "/effects/photos/trip-cabin.webp", part: [230, 440, 540], shows: "The cabin's big window" },
+      { src: "/effects/photos/terrace-lights.webp", part: [330, 860, 560], shows: "The table under the lights" },
+      { src: "/effects/photos/trip-town-lamps.webp", part: [420, 520, 560], shows: "One string of them against the sky" },
+    ],
+  },
+  {
+    place: "At the market",
+    months: [],
+    shots: [
+      { src: "/effects/photos/market-kiwi.webp", part: [400, 367, 700], shows: "Mangoes in the morning sun" },
+      { src: "/effects/photos/market-dates.webp", part: [520, 0, 733], shows: "Raisins and dates, by the kilo" },
+      { src: "/effects/photos/market-row.webp", part: [380, 0, 560], shows: "Stalls full of vegetables" },
+      { src: "/effects/photos/market-apples.webp", part: [200, 180, 900], shows: "Apples, limes and pomegranates in rows" },
+      { src: "/effects/photos/market-papaya.webp", part: [960, 640, 427], shows: "Papayas, cut in half" },
+      { src: "/effects/photos/market-mango.webp", part: [350, 0, 900], shows: "Yellow and green plums" },
+      { src: "/effects/photos/market-dates.webp", part: [60, 600, 460], shows: "Dried apricots" },
+      { src: "/effects/photos/market-mango.webp", part: [520, 330, 440], shows: "The ripest plum" },
+      { src: "/effects/photos/market-kiwi.webp", part: [60, 560, 460], shows: "Pomegranates in the shade" },
+      { src: "/effects/photos/market-apples.webp", part: [540, 420, 440], shows: "A row of limes" },
+    ],
+  },
+  {
+    place: "Long breakfast",
+    months: [],
+    shots: [
+      { src: "/effects/photos/table-checked.webp", part: [250, 0, 1067], shows: "Breakfast on a checked cloth" },
+      { src: "/effects/photos/table-checked.webp", part: [1140, 430, 460], shows: "A basket of bread" },
+      { src: "/effects/photos/table-checked.webp", part: [560, 230, 460], shows: "Cheese in the middle of it all" },
+      { src: "/effects/photos/table-checked.webp", part: [20, 0, 480], shows: "Olives and red pepper paste" },
+      { src: "/effects/photos/table-checked.webp", part: [140, 600, 460], shows: "The first plate is empty" },
+    ],
+  },
+  {
+    place: "At the aviary",
+    months: [],
+    shots: [
+      { src: "/effects/photos/bird-yellow.webp", part: [500, 0, 1067], shows: "A yellow parrot" },
+      { src: "/effects/photos/feathers.webp", part: [200, 0, 777], shows: "Shining green and copper feathers" },
+      { src: "/effects/photos/bird-yellow.webp", part: [690, 40, 560], shows: "The parrot looks into the camera" },
+      { src: "/effects/photos/bird-yellow.webp", part: [1010, 400, 560], shows: "Its green wing" },
+      { src: "/effects/photos/feathers.webp", part: [480, 60, 440], shows: "The feathers from closer" },
+    ],
+  },
+  {
+    place: "In the studio",
+    months: [],
+    shots: [
+      { src: "/effects/photos/cover-flower.webp", part: [0, 220, 1067], shows: "A blue flower on black" },
+      { src: "/effects/photos/cover-stripes.webp", part: [0, 350, 900], shows: "Colored stripes" },
+      { src: "/effects/photos/cover-bulb.webp", part: [430, 0, 611], shows: "A light bulb, all in yellow" },
+      { src: "/effects/photos/cover-glasses.webp", part: [0, 40, 1553], shows: "Sunglasses in red light" },
+      { src: "/effects/photos/cover-shapes.webp", part: [280, 0, 1034], shows: "A pile of colored shapes" },
+    ],
+  },
+  {
+    place: "Looking for a sofa",
+    months: [],
+    shots: [
+      { src: "/effects/photos/room-rose.webp", part: [700, 200, 867], shows: "A pink sofa with a small table" },
+      { src: "/effects/photos/room-leather.webp", part: [633, 100, 967], shows: "A brown sofa in a white room" },
+      { src: "/effects/photos/room-rose.webp", part: [60, 570, 480], shows: "The pink armchair" },
+      { src: "/effects/photos/room-leather.webp", part: [900, 440, 620], shows: "Its cushions" },
+    ],
+  },
 ];
+
+/** Where each occasion begins on the sheet. */
+const FIRST = OCCASIONS.map((_, i) => OCCASIONS.slice(0, i).reduce((sum, o) => sum + o.shots.length, 0));
 
 interface Month {
   /** Counted from the first month of the library. */
@@ -52,8 +169,8 @@ interface Month {
   count: number;
   /** Two outings a month: the first `split` photos, and the rest. */
   split: number;
-  motifs: [number, number];
-  places: [string, string];
+  /** The photos, each as the occasion and which of its shots. */
+  photos: [occasion: number, shot: number][];
   days: [number, number];
 }
 
@@ -64,37 +181,33 @@ const LIBRARY: Month[] = (() => {
     seed = (seed * 16807) % 2147483647;
     return seed / 2147483647;
   };
-  const byMonth = [
-    [1, 3, 6],
-    [3, 1, 6],
-    [5, 2, 4],
-    [5, 2, 4],
-    [2, 5, 4],
-    [0, 2, 5],
-    [0, 4, 1],
-    [0, 1, 4],
-    [2, 4, 0],
-    [2, 3, 6],
-    [3, 6, 4],
-    [3, 6, 1],
-  ];
+  // There are fewer pictures than places for them: each comes again, but only
+  // after `REST` months, so that no two of the same are ever near each other.
+  const REST = 6;
+  const shown = OCCASIONS.map((o) => o.shots.map(() => -99));
   return YEARS.flatMap((_, y) =>
     MONTHS.map((_, m) => {
       const id = y * 12 + m;
-      const warm = m >= 4 && m <= 8;
+      const taken: number[] = [];
+      // Of the occasions that fit the season, the one with the most pictures not seen for long.
+      const outing = (most: number): [number, number][] => {
+        const rested = OCCASIONS.map((o, i) =>
+          taken.includes(i) || (o.months.length && !o.months.includes(m)) ? [] : o.shots.flatMap((_, k) => (id - shown[i]![k]! > REST ? [k] : [])),
+        );
+        const best = rested.reduce((a, b, i) => (b.length > rested[a]!.length ? i : a), 0);
+        taken.push(best);
+        return rested[best]!.slice(0, most).map((k) => {
+          shown[best]![k] = id;
+          return [best, k];
+        });
+      };
       const none = id === 13 || id === 47;
-      const count = none ? 0 : Math.min(12, Math.floor((warm ? 8 : 4) + next() * 6.5));
-      const pick = byMonth[m]!;
-      const a = Math.floor(next() * 3);
-      const b = (a + 1 + Math.floor(next() * 2)) % 3;
-      const motifs: [number, number] = [pick[a]!, pick[b]!];
-      const place = (k: number) => MOTIFS[k]!.places[Math.floor(next() * 3)]!;
+      const [first, second] = none ? [[], []] : [outing(4 + Math.floor(next() * 4)), outing(3 + Math.floor(next() * 3))];
+      const photos = [...first, ...second];
       return {
-        id,
-        count,
-        split: Math.ceil(count * (0.35 + 0.35 * next())),
-        motifs,
-        places: [place(motifs[0]), place(motifs[1])],
+        id, photos,
+        count: photos.length,
+        split: first.length,
         days: [2 + Math.floor(next() * 10), 16 + Math.floor(next() * 9)],
       };
     }),
@@ -112,7 +225,12 @@ const dayOf = (p: Photo) => {
   return m.days[which] + Math.floor((which ? p.index - m.split : p.index) / 3);
 };
 const weekday = (p: Photo) => DAYS[new Date(YEARS[yearOf(p.month)]!, p.month % 12, dayOf(p)).getDay()]!;
-const placeName = (p: Photo) => LIBRARY[p.month]!.places[outingOf(p)];
+const placeName = (p: Photo) => OCCASIONS[LIBRARY[p.month]!.photos[p.index]![0]]!.place;
+/** Which picture it is, on the sheet and by itself. */
+const pictureOf = (p: Photo) => {
+  const [occasion, shot] = LIBRARY[p.month]!.photos[p.index]!;
+  return { picture: FIRST[occasion]! + shot, shot: OCCASIONS[occasion]!.shots[shot]! };
+};
 const pictures = (n: number) => `${n} ${n === 1 ? "picture" : "pictures"}`;
 const countOf = (year: number) => LIBRARY.slice(year * 12, year * 12 + 12).reduce((sum, m) => sum + m.count, 0);
 const ALL = LIBRARY.reduce((sum, m) => sum + m.count, 0);
@@ -121,7 +239,7 @@ const ALL = LIBRARY.reduce((sum, m) => sum + m.count, 0);
 
 /** One photo is 1 wide. A month is 3 photos wide and at most 4 high. */
 const MAP = (() => {
-  const [row, between, title, head, monthGap, yearGap] = [1.17, 0.6, 0.86, 1.8, 0.5, 1.9];
+  const [row, between, title, head, monthGap, yearGap] = [1.17, 0.6, 0.86, 1.8, 0.5, 1.4];
   const month = { width: 3, height: title + 4 * row };
   const year = { width: 4 * 3 + 3 * between, height: head + 3 * month.height + 2 * monthGap };
   return { row, between, title, head, monthGap, yearGap, month, year };
@@ -157,376 +275,68 @@ const allAt = (across: number): Rect => {
   };
 };
 
-/** The whole map in one shader: only what is on the screen is ever drawn. */
-const LAND = /* wgsl */ `
-struct Uniforms {
-  s: f32, qx: f32, qy: f32, fx: f32, fy: f32,
-  across: f32, day: f32, one: f32,
-  mark_x: f32, mark_y: f32, marked: f32,
-}
+/** What a photo leaves free on each side of its place. */
+const GAP = 0.0175;
 
-// count, split, the two motifs.
-const MONTHS: array<vec4f, ${LIBRARY.length}> = array<vec4f, ${LIBRARY.length}>(${LIBRARY.map((m) => `vec4f(${m.count}.0, ${m.split}.0, ${m.motifs[0]}.0, ${m.motifs[1]}.0)`).join(", ")});
-
-fn hash(p: vec2f) -> f32 {
-  var q = fract(vec3f(p.xyx) * 0.1031);
-  q += dot(q, q.yzx + 33.33);
-  return fract((q.x + q.y) * q.z);
-}
-
-fn over(c: vec3f, paint: vec3f, d: f32, soft: f32) -> vec3f { return mix(c, paint, smoothstep(soft, -soft, d)); }
-
-fn turn(p: vec2f, a: f32) -> vec2f { return vec2f(cos(a) * p.x + sin(a) * p.y, cos(a) * p.y - sin(a) * p.x); }
-
-fn box(p: vec2f, b: vec2f, r: f32) -> f32 {
-  let d = abs(p) - b + vec2f(r);
-  return length(max(d, vec2f(0.0))) + min(max(d.x, d.y), 0.0) - r;
-}
-
-// The light of a photo: 0 by day, 1 golden, 2 at dusk.
-struct Air { top: vec3f, low: vec3f, sun: vec3f, far: vec3f, hour: f32 }
-
-fn air(month: f32, hour: f32) -> Air {
-  let cold = smoothstep(2.5, 0.5, min(month, 11.0 - month + 0.4));
-  var a: Air;
-  a.hour = hour;
-  if (hour < 0.5) {
-    a = Air(
-      mix(vec3f(0.42, 0.68, 0.80), vec3f(0.70, 0.79, 0.85), cold),
-      mix(vec3f(0.88, 0.92, 0.87), vec3f(0.94, 0.94, 0.93), cold),
-      vec3f(1.0, 0.97, 0.86),
-      mix(vec3f(0.60, 0.76, 0.79), vec3f(0.74, 0.81, 0.86), cold),
-      hour,
-    );
-  } else if (hour < 1.5) {
-    a = Air(
-      mix(vec3f(0.95, 0.72, 0.50), vec3f(0.92, 0.75, 0.66), cold),
-      vec3f(0.99, 0.90, 0.74),
-      vec3f(1.0, 0.96, 0.84),
-      vec3f(0.86, 0.66, 0.55),
-      hour,
-    );
-  } else {
-    a = Air(
-      vec3f(0.17, 0.22, 0.40),
-      mix(vec3f(0.86, 0.52, 0.48), vec3f(0.55, 0.52, 0.66), cold),
-      vec3f(0.98, 0.93, 0.82),
-      vec3f(0.38, 0.34, 0.50),
-      hour,
-    );
-  }
-  return a;
-}
-
-fn night(c: vec3f, a: Air) -> vec3f {
-  if (a.hour < 0.5) { return c; }
-  if (a.hour < 1.5) { return c * vec3f(1.02, 0.92, 0.80); }
-  return mix(c * vec3f(0.42, 0.44, 0.62), vec3f(0.15, 0.16, 0.30), 0.18);
-}
-
-fn sky(p: vec2f, a: Air, sun: vec2f, size: f32, s: f32) -> vec3f {
-  let c = mix(a.top, a.low, smoothstep(0.0, 0.62, p.y));
-  return over(c, a.sun, distance(p, sun) - size, s);
-}
-
-fn sea(p: vec2f, a: Air, h: vec4f, s: f32) -> vec3f {
-  let line = 0.46 + 0.10 * h.x;
-  var c = sky(p, a, vec2f(0.22 + 0.56 * h.y, 0.20 + 0.14 * h.z), 0.075 + 0.03 * h.w, s);
-  let water = night(mix(vec3f(0.16, 0.50, 0.58), vec3f(0.30, 0.66, 0.68), smoothstep(line, 1.0, p.y)), a);
-  // A far cape, the sea, the light on it.
-  let side = select(p.x, 1.0 - p.x, h.z > 0.5);
-  c = over(c, a.far, max(line - 0.13 * smoothstep(0.50, 0.06, side) - 0.012 * sin(side * 40.0) * step(side, 0.4) - p.y, side - 0.55), s);
-  c = over(c, water, line - p.y, s);
-  let glint = abs(fract(p.y * 17.0 + 0.3 * h.x) - 0.5) - 0.13;
-  c = over(
-    c,
-    a.sun,
-    max(glint * 0.05, abs(p.x - 0.22 - 0.56 * h.y) - (0.05 + 0.16 * (p.y - line)) * (0.45 + 0.75 * hash(vec2f(floor(p.y * 17.0 + 0.3 * h.x), h.y))))
-      + step(p.y, line + 0.03),
-    s * 1.5,
+/**
+ * All photos, recorded once: the camera's values move the drawing, with no
+ * code running while it does. A real library draws only the months near by.
+ */
+function Photos(props: { camera: Camera; across: number; days: number; one: number; photo: Photo; close: boolean; marked: boolean }) {
+  const { camera } = props;
+  const { s } = camera;
+  const x = Animated.subtract(camera.qx, Animated.multiply(camera.fx, s));
+  const y = Animated.subtract(camera.qy, Animated.multiply(camera.fy, s));
+  const small = (cx: CanvasRenderingContext2D, p: Photo) => {
+    const at = placeOf(p, props.across);
+    const { picture } = pictureOf(p);
+    const { columns, cell } = SHEET;
+    const size = 1 - 2 * GAP;
+    cx.fillRect(at.x + GAP, at.y + GAP, size, size);
+    cx.drawImage(SHEET.src, (picture % columns) * cell, Math.floor(picture / columns) * cell, cell, cell, at.x + GAP, at.y + GAP, size, size);
+  };
+  const fill = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
+  return (
+    <>
+      {/* Close to one photo, the others step back. */}
+      <Canvas
+        style={{ ...fill, opacity: s.interpolate({ inputRange: [props.days * 1.25, props.one * 0.92], outputRange: [1, 0], extrapolate: "clamp" }) }}
+        draw={(cx) => {
+          cx.translate(x, y);
+          cx.scale(s, s);
+          cx.fillStyle = FIELD;
+          for (const month of LIBRARY) for (let index = 0; index < month.count; index++) small(cx, { month: month.id, index });
+        }}
+      />
+      {/* The one looked at: large as soon as it is there, and with a ring from further away. */}
+      <Canvas
+        style={fill}
+        draw={(cx) => {
+          const at = placeOf(props.photo, props.across);
+          const size = 1 - 2 * GAP;
+          const { src, part } = pictureOf(props.photo).shot;
+          cx.save();
+          cx.translate(x, y);
+          cx.scale(s, s);
+          cx.fillStyle = FIELD;
+          small(cx, props.photo);
+          if (props.close) cx.drawImage(src, ...part, part[2], at.x + GAP, at.y + GAP, size, size);
+          cx.restore();
+          if (!props.marked) return;
+          cx.globalAlpha = s.interpolate({ inputRange: [props.days * 1.05, props.days * 1.6], outputRange: [1, 0], extrapolate: "clamp" });
+          const side = s.interpolate({ inputRange: [0, 1000], outputRange: [0, 1000 * size], extrapolate: "extend" });
+          const place = (start: AnimatedNode, to: number) =>
+            Animated.add(start, s.interpolate({ inputRange: [0, 1000], outputRange: [0, 1000 * (to + GAP)], extrapolate: "extend" }));
+          for (const [color, width] of [[PAPER, 5], [MARK, 2.5]] as const) {
+            cx.strokeStyle = color;
+            cx.lineWidth = width;
+            cx.strokeRect(place(x, at.x), place(y, at.y), side, side);
+          }
+        }}
+      />
+    </>
   );
-  if (h.w > 0.45) {
-    // A boat.
-    let b = (p - vec2f(0.72 - 0.40 * h.y, line + 0.13)) / 0.8;
-    c = over(c, night(vec3f(0.98, 0.96, 0.91), a), max(max(0.008 - b.x, b.y + 0.015), dot(b - vec2f(0.01, -0.20), vec2f(0.86, -0.51))), s);
-    c = over(
-      c,
-      night(vec3f(0.91, 0.55, 0.36), a),
-      max(max(b.x + 0.008, b.y + 0.015), dot(b - vec2f(-0.01, -0.16), vec2f(-0.89, -0.46))),
-      s,
-    );
-    c = over(c, night(vec3f(0.27, 0.20, 0.23), a), max(abs(b.x) - 0.125 + 1.1 * max(b.y, 0.0), max(-b.y, b.y - 0.045)), s);
-  }
-  // The near shore.
-  let shore = 0.90 - 0.07 * sin(p.x * 3.2 + 6.0 * h.x) - 0.05 * h.y;
-  c = over(c, night(vec3f(0.95, 0.96, 0.92), a), shore - 0.022 - p.y, s);
-  return over(c, night(vec3f(0.93, 0.80, 0.60), a), shore - p.y, s);
 }
-
-fn peak(p: vec2f, at: vec2f, slope: f32) -> f32 { return (at.y + abs(p.x - at.x) * slope - p.y) / sqrt(1.0 + slope * slope); }
-
-fn peaks(p: vec2f, a: Air, h: vec4f, month: f32, s: f32) -> vec3f {
-  var c = sky(p, a, vec2f(0.20 + 0.6 * h.w, 0.17 + 0.08 * h.x), 0.06, s);
-  let winter = smoothstep(3.6, 1.6, min(month, 11.0 - month + 0.6));
-  c = over(c, a.far, min(peak(p, vec2f(0.12 + 0.2 * h.x, 0.40), 0.7), peak(p, vec2f(0.88 - 0.1 * h.y, 0.36), 0.8)), s);
-  let top = vec2f(0.38 + 0.26 * h.y, 0.24 + 0.08 * h.z);
-  let main = peak(p, top, 1.02);
-  let rock = night(vec3f(0.36, 0.44, 0.54), a);
-  c = over(c, rock, main, s);
-  // The side in the light, the snow.
-  let ridge = top.x + 0.05 * sin((p.y - top.y) * 21.0) * smoothstep(0.0, 0.2, p.y - top.y);
-  c = over(c, night(vec3f(0.50, 0.57, 0.64), a), max(main, p.x - ridge), s);
-  let snow = p.y - top.y - mix(0.15, 0.32, winter) - 0.035 * abs(fract(p.x * 9.0) - 0.5) * 2.0;
-  c = over(c, night(vec3f(0.86, 0.90, 0.95), a), max(main, snow), s);
-  c = over(c, night(vec3f(0.99, 0.99, 0.98), a), max(max(main, snow), p.x - ridge), s);
-  let wood = mix(vec3f(0.24, 0.42, 0.36), vec3f(0.55, 0.66, 0.70), winter);
-  c = over(c, night(wood, a), 0.70 - 0.05 * sin(p.x * 5.0 + 5.0 * h.x) - 0.020 * abs(fract(p.x * 22.0) - 0.5) * 2.0 - p.y, s);
-  c = over(c, night(mix(vec3f(0.42, 0.66, 0.70), vec3f(0.80, 0.87, 0.90), winter), a), 0.82 + 0.02 * sin(p.x * 6.0) - p.y, s);
-  return c;
-}
-
-fn hills(p: vec2f, a: Air, h: vec4f, month: f32, s: f32) -> vec3f {
-  var c = sky(p, a, vec2f(0.24 + 0.5 * h.x, 0.22 + 0.10 * h.y), 0.07 + 0.02 * h.z, s);
-  let fall = smoothstep(7.6, 9.0, month) * smoothstep(11.4, 10.4, month);
-  let spring = smoothstep(1.4, 2.6, month) * smoothstep(5.0, 3.6, month);
-  let field = mix(mix(vec3f(0.55, 0.68, 0.36), vec3f(0.60, 0.75, 0.42), spring), vec3f(0.84, 0.66, 0.34), fall);
-  let tree = mix(mix(vec3f(0.27, 0.47, 0.31), vec3f(0.95, 0.72, 0.76), spring), vec3f(0.85, 0.42, 0.20), fall);
-  c = over(c, mix(a.far, night(field, a), 0.25), 0.50 - 0.05 * sin(p.x * 4.0 + 6.0 * h.w) - p.y, s);
-  let second = 0.61 + 0.07 * sin(p.x * 3.4 + 5.0 * h.y);
-  c = over(c, night(field * 0.90, a), second - p.y, s);
-  for (var i = 0; i < 3; i++) {
-    let x = 0.16 + 0.31 * f32(i) + 0.12 * hash(vec2f(h.x * 91.0, f32(i)));
-    let r = 0.055 + 0.035 * hash(vec2f(h.y * 77.0, f32(i)));
-    let g = 0.61 + 0.07 * sin(x * 3.4 + 5.0 * h.y);
-    c = over(c, night(vec3f(0.36, 0.26, 0.21), a), box(p - vec2f(x, g - r * 0.4), vec2f(0.006, r), 0.0), s);
-    c = over(c, night(tree, a), length((p - vec2f(x, g - r * 1.9)) / vec2f(0.9, 1.1)) - r, s);
-    c = over(
-      c,
-      night(mix(tree, vec3f(1.0, 0.95, 0.75), 0.22), a),
-      max(
-        length((p - vec2f(x, g - r * 1.9)) / vec2f(0.9, 1.1)) - r,
-        length((p - vec2f(x - r * 0.35, g - r * 2.2)) / vec2f(0.9, 1.1)) - r * 0.8,
-      ),
-      s,
-    );
-  }
-  let near = 0.80 - 0.09 * sin(p.x * 2.8 + 6.0 * h.z);
-  c = over(c, night(mix(field, vec3f(0.24, 0.42, 0.26), 0.45), a), near - p.y, s);
-  // A path up the hill.
-  let way = abs(p.x - 0.5 - 0.22 * sin(p.y * 7.0 + 6.0 * h.x)) - 0.10 * (p.y - near) * 3.0 - 0.006;
-  return over(c, night(vec3f(0.95, 0.87, 0.70), a), max(way, near - p.y), s);
-}
-
-fn bough(up: f32, tall: f32) -> f32 { return 0.29 * tall * max(1.0 - up, 0.0) * (1.0 - 0.34 * fract(up * 3.4)) + 0.004; }
-
-fn pines(p: vec2f, a: Air, h: vec4f, month: f32, s: f32) -> vec3f {
-  var c = sky(p, a, vec2f(0.28 + 0.44 * h.x, 0.24 + 0.06 * h.y), 0.085, s);
-  let winter = smoothstep(3.4, 1.8, min(month, 11.0 - month + 0.8));
-  for (var row = 0; row < 3; row++) {
-    let k = f32(row) / 2.0;
-    let every = 0.12 + 0.12 * k;
-    let shift = hash(vec2f(h.z * 50.0, f32(row)));
-    let cell = floor(p.x / every + shift);
-    var d = 10.0;
-    var cap = 10.0;
-    for (var i = -1; i <= 1; i++) {
-      let n = cell + f32(i);
-      let r = hash(vec2f(n, h.w * 40.0 + f32(row)));
-      let x = (n + 0.3 + 0.4 * r - shift) * every;
-      let tall = (0.20 + 0.22 * k) * (0.75 + 0.5 * r);
-      let foot = 0.60 + 0.24 * k;
-      let up = (foot - p.y) / tall;
-      let half_ = bough(up, tall);
-      let t = max(abs(p.x - x) - half_, max(-(foot + 0.02 - p.y), -(p.y - foot + tall)));
-      d = min(d, t);
-      // Snow lies on the upper edge of each tier.
-      cap = min(cap, max(t, bough(up + 0.075, tall) - abs(p.x - x)));
-    }
-    let tone = mix(a.far, night(mix(vec3f(0.12, 0.30, 0.28), vec3f(0.16, 0.33, 0.37), winter), a), 0.35 + 0.65 * k);
-    let floor_ = mix(a.far, night(mix(vec3f(0.27, 0.45, 0.33), vec3f(0.92, 0.95, 0.98), winter), a), 0.35 + 0.65 * k);
-    c = over(c, floor_, 0.60 + 0.24 * k - 0.012 * sin(p.x * 8.0 + 9.0 * h.x) - p.y, s);
-    c = over(c, tone, d, s);
-    if (winter > 0.4) { c = over(c, mix(a.far, night(vec3f(0.95, 0.97, 0.99), a), 0.45 + 0.55 * k), cap, s); }
-  }
-  return c;
-}
-
-fn harbour(p: vec2f, a: Air, h: vec4f, s: f32) -> vec3f {
-  var c = sky(p, a, vec2f(0.80 - 0.6 * h.x, 0.17), 0.055, s);
-  let line = 0.70;
-  var q = p;
-  let below = p.y > line;
-  if (below) { q.y = 2.0 * line - p.y; q.x += 0.005 * sin(p.y * 70.0); }
-  let paint = array<vec3f, 6>(vec3f(0.84, 0.38, 0.29), vec3f(0.95, 0.74, 0.40), vec3f(0.96, 0.92, 0.83), vec3f(0.37, 0.56, 0.60), vec3f(0.90, 0.58, 0.47), vec3f(0.60, 0.70, 0.58));
-  let every = 0.205;
-  let shift = h.y;
-  let n = floor(q.x / every + shift);
-  let r = hash(vec2f(n, h.z * 60.0));
-  let x = (q.x / every + shift - n - 0.5) * every;
-  let eave = 0.40 - 0.10 * r;
-  let wall = night(paint[i32(floor(hash(vec2f(n * 3.0, h.w * 30.0)) * 5.99))], a);
-  let house = max(abs(x) - every * 0.5, eave - q.y);
-  let gable = max(abs(x) * 0.95 - (q.y - eave + 0.085), q.y - eave - 0.001);
-  var made = c;
-  made = over(made, wall, house, s);
-  made = over(made, night(vec3f(0.42, 0.27, 0.27), a), gable, s);
-  let g = vec2f(abs(x) - 0.045, (fract((q.y - eave) / 0.10) - 0.55) * 0.10);
-  let lit = mix(
-    night(vec3f(0.30, 0.36, 0.42), a),
-    vec3f(1.0, 0.86, 0.52),
-    step(1.5, a.hour) * step(0.4, hash(vec2f(n * 7.0 + sign(x), floor((q.y - eave) / 0.10)))),
-  );
-  made = over(
-    made,
-    lit,
-    max(box(g, vec2f(0.017, 0.026), 0.002), max(eave + 0.01 - q.y, eave + 0.10 * (floor((q.y - eave) / 0.10) + 1.0) - line + 0.005)),
-    s,
-  );
-  c = made;
-  if (below) {
-    c = mix(c, night(vec3f(0.22, 0.48, 0.55), a), 0.62);
-    // Long, quiet waves.
-    let wave = abs(fract(p.y * 16.0) - 0.5) / 16.0 - 0.004;
-    let run = abs(fract(p.x * 1.6 + hash(vec2f(floor(p.y * 16.0), h.x)) * 5.0) - 0.5) - 0.30;
-    c = over(c, mix(c, a.low, 0.35), max(wave, run * 0.6), s);
-  }
-  return over(c, night(vec3f(0.60, 0.52, 0.46), a), abs(p.y - line) - 0.012, s);
-}
-
-fn flowers(p: vec2f, a: Air, h: vec4f, s: f32) -> vec3f {
-  let ground = mix(mix(vec3f(0.86, 0.90, 0.82), vec3f(0.27, 0.44, 0.38), step(0.45, h.w)), vec3f(0.96, 0.87, 0.78), step(0.78, h.w));
-  var c = ground;
-  let paint = array<vec3f, 5>(vec3f(0.93, 0.42, 0.36), vec3f(0.98, 0.76, 0.32), vec3f(0.90, 0.55, 0.68), vec3f(0.98, 0.95, 0.90), vec3f(0.55, 0.50, 0.78));
-  for (var i = 0; i < 3; i++) {
-    let k = f32(i);
-    let at = select(
-      select(vec2f(0.44 + 0.12 * h.x, 0.42 + 0.08 * h.y), vec2f(0.86, 0.80 - 0.1 * h.z), i == 1),
-      vec2f(0.10, 0.88 - 0.14 * h.x),
-      i == 0,
-    );
-    let r = select(0.17, 0.33, i == 2);
-    let q = p - at;
-    // Leaves behind each.
-    for (var l = 0; l < 2; l++) {
-      let w = turn(q, 2.1 + 6.0 * h.y + 2.2 * f32(l) + k) - vec2f(r * 1.05, 0.0);
-      let leaf = length(vec2f(w.x, abs(w.y) + r * 0.62)) - r * 0.86;
-      c = over(c, night(vec3f(0.36, 0.56, 0.38), a), leaf, s);
-      c = over(c, night(vec3f(0.44, 0.64, 0.43), a), max(leaf, w.y), s);
-    }
-    let many = 6.0 + floor(3.0 * hash(vec2f(h.z * 20.0, k)));
-    let angle = atan2(q.y, q.x) + 6.0 * hash(vec2f(h.x * 20.0, k));
-    let color = night(paint[i32(floor(hash(vec2f(h.w * 40.0, k)) * 4.99))], Air(a.top, a.low, a.sun, a.far, 0.0));
-    let petal = abs(fract(angle / 6.28318 * many) - 0.5) * 2.0;
-    let edge = r * (0.74 + 0.26 * sqrt(max(1.0 - petal * petal, 0.0)));
-    c = over(c, color * 0.86, length(q) - edge, s);
-    let inner = abs(fract(angle / 6.28318 * many + 0.5) - 0.5) * 2.0;
-    c = over(c, color, length(q) - r * 0.70 * (0.72 + 0.28 * sqrt(max(1.0 - inner * inner, 0.0))), s);
-    c = over(c, vec3f(0.55, 0.33, 0.18), length(q) - r * 0.23, s);
-    c = over(c, vec3f(0.96, 0.75, 0.34), length(q) - r * 0.17, s);
-  }
-  return c;
-}
-
-fn table(p: vec2f, a: Air, h: vec4f, s: f32) -> vec3f {
-  let cloth = mix(mix(vec3f(0.91, 0.86, 0.77), vec3f(0.44, 0.55, 0.57), step(0.4, h.x)), vec3f(0.80, 0.47, 0.38), step(0.75, h.x));
-  let t = turn(p, 0.3 * h.y);
-  var c = over(cloth, cloth * 0.92, abs(fract(t.x * 5.0) - 0.5) / 5.0 - 0.035, s);
-  let plate = p - vec2f(0.56 + 0.1 * h.z, 0.60);
-  c = mix(c, cloth * 0.62, 0.5 * smoothstep(0.03, -0.03, length(plate - vec2f(0.018, 0.026)) - 0.31));
-  c = over(c, vec3f(0.97, 0.95, 0.91), length(plate) - 0.31, s);
-  c = over(c, vec3f(0.90, 0.88, 0.83), abs(length(plate) - 0.235) - 0.004, s);
-  if (h.w < 0.5) {
-    // A slice of cake.
-    let w = turn(plate + vec2f(0.0, 0.02), 6.0 * h.y);
-    let slice = max(abs(w.x) - 0.42 * (w.y + 0.15), length(w + vec2f(0.0, 0.15)) - 0.31);
-    c = over(c, vec3f(0.78, 0.50, 0.28), slice, s);
-    c = over(c, vec3f(0.97, 0.89, 0.76), max(slice, length(w + vec2f(0.0, 0.15)) - 0.275), s);
-    for (var i = 0; i < 4; i++) {
-      c = over(c, vec3f(0.77, 0.22, 0.28), length(w - vec2f(0.034 * f32((i * 7) % 3 - 1), -0.05 + 0.048 * f32(i))) - 0.021, s);
-    }
-  } else {
-    // Orange and lime, sliced.
-    for (var i = 0; i < 3; i++) {
-      let q = plate - 0.115 * vec2f(cos(f32(i) * 2.09 + 5.0 * h.y), sin(f32(i) * 2.09 + 5.0 * h.y));
-      let rind = select(vec3f(0.95, 0.56, 0.18), vec3f(0.60, 0.72, 0.28), i == 1);
-      c = over(c, rind, length(q) - 0.098, s);
-      c = over(c, vec3f(0.99, 0.94, 0.80), length(q) - 0.086, s);
-      let wedge = abs(fract(atan2(q.y, q.x) / 6.28318 * 8.0) - 0.5) * 2.0;
-      c = over(c, mix(rind, vec3f(1.0, 0.86, 0.50), 0.35), max(length(q) - 0.076, (wedge - 0.86) * 0.06), s);
-    }
-  }
-  let cup = p - vec2f(0.18, 0.20 + 0.06 * h.z);
-  c = mix(c, cloth * 0.62, 0.5 * smoothstep(0.03, -0.03, length(cup - vec2f(0.015, 0.022)) - 0.165));
-  c = over(c, vec3f(0.97, 0.95, 0.91), min(length(cup) - 0.165, box(turn(cup, 0.8) - vec2f(0.19, 0.0), vec2f(0.05, 0.022), 0.015)), s);
-  c = over(c, mix(vec3f(0.45, 0.26, 0.16), vec3f(0.74, 0.50, 0.33), step(0.5, h.y)), length(cup) - 0.138, s);
-  return c;
-}
-
-fn picture(p: vec2f, month: f32, index: f32, s: f32) -> vec3f {
-  let m = MONTHS[i32(month)];
-  let second = step(m.y, index);
-  let motif = mix(m.z, m.w, second);
-  let at = vec2f(month * 1.7 + 3.0, index * 2.3 + 1.0);
-  let h = vec4f(hash(at), hash(at + vec2f(11.0, 3.0)), hash(at + vec2f(5.0, 17.0)), hash(at + vec2f(23.0, 29.0)));
-  // An outing goes on into the evening.
-  let through = select(index / max(m.y, 1.0), (index - m.y) / max(m.x - m.y, 1.0), second > 0.5);
-  let hour = floor(clamp(through * 2.3 + 0.7 * hash(vec2f(month, second)) - 0.2, 0.0, 2.0));
-  let a = air(month - 12.0 * floor(month / 12.0), hour);
-  let season = month - 12.0 * floor(month / 12.0);
-  if (motif < 0.5) { return sea(p, a, h, s); }
-  if (motif < 1.5) { return peaks(p, a, h, season, s); }
-  if (motif < 2.5) { return hills(p, a, h, season, s); }
-  if (motif < 3.5) { return pines(p, a, h, season, s); }
-  if (motif < 4.5) { return harbour(p, a, h, s); }
-  if (motif < 5.5) { return flowers(p, a, h, s); }
-  return table(p, a, h, s);
-}
-
-fn shade(uv: vec2f) -> vec4f {
-  let paper = vec3f(0.984, 0.980, 0.969);
-  let pixel = 0.7 / (uniforms.s * nsh.scale);
-  let w = vec2f(uniforms.fx, uniforms.fy) + (uv * nsh.size - vec2f(uniforms.qx, uniforms.qy)) / uniforms.s;
-  var c = paper;
-  // Close to one photo, the others step back.
-  let near = smoothstep(uniforms.day * 1.25, uniforms.one * 0.92, uniforms.s);
-  let words = smoothstep(uniforms.day * 0.62, uniforms.day * 0.9, uniforms.s);
-
-  let year = vec2f(${MAP.year.width.toFixed(4)}, ${MAP.year.height.toFixed(4)});
-  let cell = floor(w / (year + vec2f(${MAP.yearGap})));
-  let y = w - cell * (year + vec2f(${MAP.yearGap}));
-  let id = cell.x + cell.y * uniforms.across;
-  if (cell.x >= 0.0 && cell.x < uniforms.across && cell.y >= 0.0 && id < ${YEARS.length}.0 && y.x < year.x) {
-    let step_ = vec2f(${(MAP.month.width + MAP.between).toFixed(4)}, ${(MAP.month.height + MAP.monthGap).toFixed(4)});
-    let in = vec2f(y.x, y.y - ${MAP.head.toFixed(4)});
-    let m = floor(in / step_);
-    let month = id * 12.0 + m.y * 4.0 + m.x;
-    let on = in - m * step_ - vec2f(0.0, ${MAP.title.toFixed(4)});
-    let t = floor(on / vec2f(1.0, ${MAP.row}));
-    let index = t.y * 3.0 + t.x;
-    if (in.y >= 0.0 && m.y < 3.0 && on.y >= 0.0 && on.x < 3.0 && t.y < 4.0) {
-      if (index < MONTHS[i32(month)].x) {
-        // Where the days are written, the photos make room for them.
-        let tall = mix(${(MAP.row - 0.035).toFixed(4)}, 0.965, words);
-        let q = on - t * vec2f(1.0, ${MAP.row});
-        let middle = vec2f(0.5, 0.0175 + tall * 0.5);
-        let d = box(q - middle, vec2f(0.4825, tall * 0.5), 0.03);
-        let p = vec2f(0.5) + (q - middle) / 0.965 * (0.965 / max(tall, 0.965));
-        let photo = picture(p, month, index, max(pixel / 0.965, 0.0012));
-        let self_ = step(abs(floor(w.x - uniforms.mark_x + 0.001)) + step(0.5, abs((w.y - q.y) - uniforms.mark_y)), 0.01);
-        c = mix(c, photo, smoothstep(pixel, -pixel, d) * mix(1.0 - near, 1.0, self_));
-      }
-    }
-  }
-  // The picture you looked at keeps a ring.
-  let e = w - vec2f(uniforms.mark_x, uniforms.mark_y);
-  let high = mix(${(MAP.row - 0.035).toFixed(4)}, 0.965, words);
-  let thick = max(2.2 / uniforms.s, 0.0);
-  let ring = box(e - vec2f(0.5, 0.0175 + high * 0.5), vec2f(0.4825, high * 0.5) + vec2f(thick * 0.8), 0.03 + thick * 0.8);
-  let seen = uniforms.marked * (1.0 - smoothstep(uniforms.day * 1.05, uniforms.day * 1.6, uniforms.s));
-  c = mix(c, vec3f(0.984, 0.980, 0.969), seen * smoothstep(thick * 1.0 + pixel, thick * 1.0 - pixel, abs(ring)));
-  c = mix(c, vec3f(0.85, 0.28, 0.16), seen * smoothstep(thick * 0.5 + pixel, thick * 0.5 - pixel, abs(ring - thick * 0.25)));
-  return vec4f(c, 1.0);
-}`;
 
 // ---- The camera ------------------------------------------------------------
 
@@ -616,16 +426,18 @@ function createCamera(first: { view: View2; middle: Point }) {
   };
 }
 
+type Camera = ReturnType<typeof createCamera>;
+
 /** How quickly the camera arrives (a critically damped spring's). */
 const RATE = 14;
 
 // ---- Parts -----------------------------------------------------------------
 
-const PAPER = "#fbfaf7";
-const INK = "#23211f";
-const MUTED = "#6b6660";
+const PAPER = "#ffffff";
+const INK = "#1d1d20";
+const MUTED = "#66666d";
 const MARK = "#c2401f";
-const FIELD = "#eeebe4";
+const FIELD = "#ededf0";
 const FOCUS = { outlineWidth: 2, outlineColor: "#2b6fd6", outlineOffset: 2 } as const;
 /** Labels are laid out this many points to a photo, and scaled with the map. */
 const UNIT = 100;
@@ -643,7 +455,7 @@ function measure() {
 }
 
 /** The years' and months' names: views on the map, moved by one transform. */
-function Labels(props: { camera: ReturnType<typeof createCamera>; across: number; months: number; days: number; photo: Photo }) {
+function Labels(props: { camera: Camera; across: number; months: number; days: number; photo: Photo }) {
   const { camera } = props;
   const along = (q: AnimatedNode, f: AnimatedNode) => Animated.subtract(q, Animated.multiply(f, camera.s));
   /** Seen from one scale on, and gone again before a single photo fills the screen. */
@@ -771,7 +583,7 @@ function Round(props: { icon: keyof typeof GLYPHS; label: string; onPress: () =>
     <Button
       onPress={props.onPress}
       accessibilityLabel={props.label}
-      hoverStyle={{ backgroundColor: "#e3dfd6" }}
+      hoverStyle={{ backgroundColor: "#e1e1e6" }}
       activeStyle={{ scale: 0.95 }}
       focusVisibleStyle={FOCUS}
       style={{
@@ -797,12 +609,16 @@ function App() {
   const m = () => measure();
   const level = signal<Level>(0);
   /** The picture looked at last; every level is framed around it. */
-  const photo = signal<Photo>({ month: 30, index: 4 });
+  const photo = signal<Photo>({ month: 30, index: 1 });
   const marked = signal(false);
 
   const framing = (l: Level, p: Photo): View2 => {
     const { across, fit } = m();
-    if (l === 0) return fit(allAt(across));
+    if (l === 0) {
+      // Under the heading, not in the middle: what is left over stays below.
+      const all = fit(allAt(across), 14);
+      return { scale: all.scale, at: { x: all.at.x, y: (m().stage.height / 2 - 6) / all.scale } };
+    }
     if (l === 1) return fit(yearAt(yearOf(p.month), across));
     if (l === 2) return fit(monthAt(p.month, across));
     // One photo, with room for its words below.
@@ -828,7 +644,7 @@ function App() {
     return best;
   };
 
-  const places = () => [...new Set(LIBRARY[photo().month]!.places)].join(" and ");
+  const places = () => [...new Set(LIBRARY[photo().month]!.photos.map(([k]) => OCCASIONS[k]!.place))].join(", ");
   /** The heading: what the map itself does not say. */
   const title = (): [string, string] => {
     const p = photo();
@@ -854,7 +670,7 @@ function App() {
     if (level() === 0) return `All years, ${a}, ${b}`;
     if (level() === 1) return `${year}, ${a}`;
     if (level() === 2) return `${MONTHS[p.month % 12]} ${year}, ${a}, ${b}`;
-    return `${a}, ${weekday(p)}, ${placeName(p)}, ${b}`;
+    return `${pictureOf(p).shot.shows}. ${a}, ${weekday(p)}, ${placeName(p)}, ${b}`;
   };
 
   const middleOf = (p: Photo): Point => {
@@ -1047,7 +863,6 @@ function App() {
 
   const words = () =>
     camera.s.interpolate({ inputRange: [framing(3, photo()).scale * 0.9, framing(3, photo()).scale * 0.99], outputRange: [0, 1] });
-  const mark = () => placeOf(photo(), m().across);
 
   return (
     <Scroll style={{ flex: 1, backgroundColor: PAPER }} onScroll={find}>
@@ -1114,14 +929,14 @@ function App() {
           cursor: level() === 3 ? "zoom-out" : "zoom-in",
         }}
       >
-        <Shader
-          source={LAND}
-          uniforms={{
-            s: camera.s, qx: camera.qx, qy: camera.qy, fx: camera.fx, fy: camera.fy,
-            across: m().across, day: framing(2, photo()).scale, one: framing(3, photo()).scale,
-            mark_x: mark().x, mark_y: mark().y, marked: marked() ? 1 : 0,
-          }}
-          style={{ position: "absolute", left: 0, top: 0, width: m().stage.width, height: m().stage.height }}
+        <Photos
+          camera={camera}
+          across={m().across}
+          days={framing(2, photo()).scale}
+          one={framing(3, photo()).scale}
+          photo={photo()}
+          close={level() > 1}
+          marked={marked()}
         />
         <Labels camera={camera} across={m().across} months={framing(1, photo()).scale} days={framing(2, photo()).scale} photo={photo()} />
         <View
