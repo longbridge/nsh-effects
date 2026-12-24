@@ -1,0 +1,19 @@
+{
+  "name": "Glass loupe",
+  "description": "A magnifying glass rises off the print, follows just above the finger and sinks back where it is let go.",
+  "goodFor": "Good for product details, prints, fabrics, maps and small print.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Shader",
+    "Spring"
+  ],
+  "stage": "wide",
+  "height": 213,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

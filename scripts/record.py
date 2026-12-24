@@ -54,6 +54,7 @@ WIDER = {
     "name-it": 900,
     "paint-wall": 900,
     "peel-stickers": 720,
+    "glass-loupe": 900,
     "photo-shredder": 880,
     "photo-book": 900,
     "plant-care": 860,
@@ -863,6 +864,19 @@ def leaf(hand):
     hand.wait(0.9)
 
 
+def magnify(hand):
+    x, y = hand.on("glass")
+    hand.hold(x, y)
+    hand.wait(0.4)
+    hand.tell()
+    hand.wait(0.3)
+    for at, seconds in (((x + 0.05, y + 0.3), 1.1), ((x + 0.2, y + 0.26), 0.9), ((x, y), 1.2)):
+        hand.glide(*at, seconds)
+        hand.wait(0.25)
+    hand.let_go()
+    hand.wait(0.7)
+
+
 def replan(hand):
     x, y = hand.on("grip-berta")
     hand.hold(x, y)
@@ -1011,6 +1025,7 @@ SCENES = {
     "paint-wall": paint,
     "paper-plane": fold,
     "peel-stickers": stickers,
+    "glass-loupe": magnify,
     "photo-book": leaf,
     "photo-shredder": shred,
     "photo-years": closer,
