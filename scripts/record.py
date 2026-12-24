@@ -955,6 +955,19 @@ def fill_case(hand):
     hand.wait(0.8)
 
 
+def balance(hand):
+    hand.wait(0.8)
+    hand.press("button=Put $160")
+    hand.away()
+    hand.wait(1.7)
+    hand.tell()
+    hand.wait(0.5)
+    # One step too far.
+    hand.press("button=More for Going out")
+    hand.away()
+    hand.wait(1.5)
+
+
 def closer(hand):
     for level in ("Months", "Days", "Months", "Years"):
         hand.press(f"button={level}")
@@ -1035,6 +1048,7 @@ SCENES = {
     "toolbar-search": find,
     "train-window": travel,
     "transcript-cut": cut,
+    "tube-level": balance,
     "version-scrub": versions,
     "voice-input": dictate,
     "voice-matrix": speak,

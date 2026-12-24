@@ -1,0 +1,19 @@
+{
+  "name": "Level budget",
+  "description": "A month's money in a spirit level: the bubble drifts to one side until everything has its place.",
+  "goodFor": "Good for budgets, shares and anything that has to come out even.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Shader",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 510,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}
