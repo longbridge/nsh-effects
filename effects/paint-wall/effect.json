@@ -2,7 +2,8 @@
   "name": "Paint the wall",
   "description": "Two paints share a wall, seen in the light of any hour and by the lamp.",
   "goodFor": "Good for paint, fabrics, floors and furniture.",
-  "use": "showpiece",
+  "use": "product",
+  "category": "Input",
   "techniques": [
     "Drag",
     "Shader"
