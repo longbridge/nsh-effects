@@ -207,6 +207,26 @@ def voucher(hand):
     hand.wait(1.2)
 
 
+def dim(hand):
+    x, y = hand.on("slider=Brightness", 0.63)
+    hand.hold(x, y)
+    hand.glide(x - 0.2, y, 1)
+    hand.wait(0.3)
+    hand.glide(x + 0.035, y, 0.9)
+    hand.tell()
+    hand.wait(0.4)
+    hand.glide(x, y, 0.5)
+    hand.let_go()
+    hand.wait(0.4)
+    x, y = hand.on("slider=Volume", 0.42)
+    hand.hold(x, y)
+    hand.glide(x + 0.12, y, 0.6)
+    hand.glide(x, y, 0.6)
+    hand.let_go()
+    hand.away()
+    hand.wait(0.5)
+
+
 def checklist(hand):
     for task in ("Lights", "Count the till"):
         hand.press(f"checkbox={task}")
@@ -773,9 +793,9 @@ def paint(hand):
     hand.wait(0.3)
     hand.tell()
     hour = "slider=Time of day"
-    x, y = hand.on(hour, 0.69)
+    x, y = hand.on(hour, 0.6)
     hand.hold(x, y)
-    for at in (0.98, 0.15, 0.69):
+    for at in (0.98, 0.15, 0.6):
         hand.glide(*hand.on(hour, at), 0.9)
         hand.wait(0.2)
     hand.let_go()
@@ -997,6 +1017,7 @@ SCENES = {
     "filter-sheet": ruler,
     "folder-drop": file_paper,
     "glass-contents": chapters,
+    "glass-sliders": dim,
     "habit-week": week,
     "hold-to-delete": hold_delete,
     "image-press": press_down,

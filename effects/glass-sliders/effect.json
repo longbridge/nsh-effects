@@ -1,0 +1,12 @@
+{
+  "name": "Sliders in clear glass",
+  "description": "Brightness and volume on a sheet of glass over a photograph that grows lighter and darker, with knobs that swell into drops while held.",
+  "goodFor": "Good for media, cameras, lamps and other settings that show over a picture.",
+  "use": "product",
+  "category": "Input",
+  "techniques": ["Drag", "Shader", "Spring"],
+  "stage": "wide",
+  "height": 228,
+  "platforms": ["Web"],
+  "credit": { "kind": "own" }
+}
