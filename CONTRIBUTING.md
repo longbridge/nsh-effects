@@ -13,7 +13,7 @@ An effect has a place here when an app could use it tomorrow, or when it shows s
 
 ## Photographs
 
-Only photographs whose licence allows commercial use and changes. No faces, brands, artworks or known buildings. Add `<name>.webp` (at most 1600 pixels, 450 kB) and `<name>-small.webp` (480 pixels) to `photos/`, and to `photos.json` the photographs it is made from:
+Only photographs whose licence allows commercial use and changes. No faces, brands or artworks, and no building that is itself protected, such as a lit tower or a modern museum; a lighthouse or a row of cabins in a landscape is fine. Add `<name>.webp` (at most 1600 pixels, 450 kB) and `<name>-small.webp` (480 pixels) to `photos/`, and to `photos.json` the photographs it is made from:
 
 ```json
 "harbour": { "of": [{ "photographer": "…", "page": "https://…", "licence": "Unsplash License" }] }
