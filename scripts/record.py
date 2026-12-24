@@ -78,7 +78,7 @@ class Frame:
 FRAMES = {
     "top-up": Frame("tall", (600, 731), (300, 378.5), 588),
     "card-pack": Frame("tall", (690, 760), (345, 376), 556, hide=((0, 630, 690, 760),)),
-    "glass-recorder": Frame("big", (420, 247), (210, 123.5), 415),
+    "glass-recorder": Frame("big", (680, 397), (340, 198.5), 672),
     "kinetic-grid": Frame("big", (1000, 700), (500, 294), 960, hide=((0, 150, 1000, 259), (0, 330, 1000, 520))),
     "emoji-headline": Frame("big", (870, 512), (435, 256), 860),
     # Higher than wide, so without a phone's shape round it: the dial and its buttons, without title and alarms.
