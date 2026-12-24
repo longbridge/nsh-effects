@@ -1488,26 +1488,6 @@ function Photo(props: { src: string; wide: number; long: number }) {
   );
 }
 
-/** Nothing to see: a drawing that is the same as before is not made again. */
-const mark = (cx: Pen, times: number) => cx.fillRect(0, 0, 0, times);
-
-/**
- * How often a print has been drawn: once more, `after` so many milliseconds, whenever `what` it reads changes. Chrome
- * draws type on a canvas from letters it keeps on the GPU, and now and then (about one opening in 500) one is used before
- * it is there in full: half an "e" is missing. The second time they are all there.
- */
-function drawnTwice(what: () => unknown, after: () => number) {
-  const times = signal(0);
-  let later: ReturnType<typeof setTimeout> | undefined;
-  effect(() => {
-    what();
-    clearTimeout(later);
-    later = setTimeout(() => times.set(untracked(times) + 1), untracked(after));
-  });
-  cleanup(() => clearTimeout(later));
-  return times;
-}
-
 interface CardLook {
   x: Num;
   y: Num;
@@ -1536,10 +1516,7 @@ function Card(props: {
   stage: Size;
   seed: number;
   look: CardLook;
-  /** When its print is drawn again, in milliseconds. */
-  again: number;
 }) {
-  const times = drawnTwice(() => [props.part, props.back, props.wide], () => props.again);
   const look = computed(() => props.look);
   const all = () => props.part === "all";
   const edge = () => props.part === "edge";
@@ -1586,7 +1563,6 @@ function Card(props: {
       {!props.back && <Photo src={props.player.photo} wide={wide()} long={1.4} />}
       <Canvas
         draw={(cx) => {
-          mark(cx, times());
           if (props.back) drawBack(cx, props.player, wide());
           else drawFront(cx, props.player, wide());
         }}
@@ -1832,7 +1808,6 @@ function Pack(props: { foil: Foil; wide: number; stage: Size; home: Spot; camera
   const { foil } = props;
   const { x, y, turn } = placeOf(foil);
   const origin = createAnimatedValue(0);
-  const times = drawnTwice(() => props.wide, () => 440);
   // Its height is the pack's with a rim for its shadow, taken off both ends alike so that it stays on the same pixels.
   const frontBox = (): Size => ({
     width: Math.round(props.wide * 3.15),
@@ -1888,10 +1863,7 @@ function Pack(props: { foil: Foil; wide: number; stage: Size; home: Spot; camera
           style={frontBox()}
         >
           <Canvas
-            draw={(cx) => {
-              mark(cx, times());
-              drawPack(cx, props.wide);
-            }}
+            draw={(cx) => drawPack(cx, props.wide)}
             style={{ position: "absolute", left: 0, top: 0, width: props.wide, height: props.wide * LONG }}
           />
           <Shader
@@ -2989,8 +2961,6 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
                     stage={stage()}
                     seed={i * 7 + 3}
                     look={lookOf(i)}
-                    // The first while the pack is sealed, the others once the stack lies still.
-                    again={i === 0 || step() === "last" ? 500 : 2100}
                   />
                 </If>
                 <View
