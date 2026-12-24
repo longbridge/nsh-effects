@@ -39,11 +39,34 @@ test('every effect is in the order, once', () => {
   expect(problems(root)).toEqual(['order.json: has to list every effect once (one is there twice)']);
 });
 
-test('a banner is the first effect', () => {
-  put('effects/a/effect.json', { ...effect, banner: true });
+test('the reach of the square picture is a number, and comes with that picture', () => {
+  put('effects/a/effect.json', { ...effect, stage: 'wide', squareTo: 1.5 });
+  for (const file of ['stage.webp', 'stage-tall.webp']) put(`effects/a/${file}`, 'x');
+  const wrong = ['effects/a: squareTo is a number over 1.2, up to 2, and comes with stage-square.webp'];
+  expect(problems(root)).toEqual(wrong);
+  put('effects/a/stage-square.webp', 'x');
   expect(problems(root)).toEqual([]);
-  put('effects/a/effect.json', { ...effect, banner: 'yes' });
-  expect(problems(root)).toEqual(['effects/a: banner is true, for the first of order.json alone']);
+  put('effects/a/effect.json', { ...effect, stage: 'wide', squareTo: 'far' });
+  expect(problems(root)).toEqual(wrong);
+});
+
+test('a wide effect has both pictures of its stage or none', () => {
+  put('effects/a/effect.json', { ...effect, stage: 'wide' });
+  expect(problems(root)).toEqual(['effects/a: stage.webp and stage-tall.webp come together']);
+  put('effects/a/stage-square.webp', 'x');
+  put('effects/a/stage-flat.webp', 'x');
+  expect(problems(root)).toEqual(['effects/a: stage.webp and stage-tall.webp come together', ...['square', 'flat'].map((shape) => `effects/a: stage-${shape}.webp comes with stage.webp and stage-tall.webp`)]);
+  put('effects/a/stage-tall.webp', 'x');
+  expect(problems(root)).toEqual([]);
+  put('effects/a/effect.json', effect);
+  expect(problems(root)).toEqual(['effects/a: only stage.webp is for a phone effect']);
+});
+
+test('a picture of a set names the set and its page', () => {
+  put('photos/photos.json', { shore: { of: [{ ...photo.of[0], set: { name: 'Shores', page: 'https://example.com/shores' } }] } });
+  expect(problems(root)).toEqual([]);
+  put('photos/photos.json', { shore: { of: [{ ...photo.of[0], set: { name: 'Shores', page: 'example.com' } }] } });
+  expect(problems(root)).toEqual(['photos/shore: a set has a name and a page']);
 });
 
 test("a source names the work it goes back to and needs only nsh", () => {

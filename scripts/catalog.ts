@@ -10,11 +10,15 @@ export const FILES: Record<string, number> = {
   'App.tsx': 250_000,
   'effect.json': 4_000,
   'still.webp': 160_000,
-  'loop.mp4': 800_000,
-  'stage.webp': 40_000,
+  'loop.mp4': 1_500_000,
+  'stage.webp': 120_000,
+  'stage-tall.webp': 120_000,
+  'stage-square.webp': 120_000,
+  'stage-short.webp': 120_000,
+  'stage-flat.webp': 120_000,
 };
 const PHOTO_BYTES = 450_000;
-const FIELDS = ['name', 'description', 'goodFor', 'use', 'category', 'techniques', 'stage', 'platforms', 'credit', 'since', 'banner'];
+const FIELDS = ['name', 'description', 'goodFor', 'use', 'category', 'techniques', 'stage', 'platforms', 'credit', 'since', 'squareTo'];
 const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 const json = (path: string) => JSON.parse(readFileSync(path, 'utf8'));
@@ -61,9 +65,14 @@ export function problems(root: string): string[] {
     if (!within(effect.platforms, PLATFORMS)) bad(`platforms are of ${PLATFORMS.join(', ')}`);
     if (!['phone', 'wide'].includes(effect.stage)) bad('stage is phone or wide');
     if (effect.stage === 'phone' && !existsSync(join(dir, 'stage.webp'))) bad('stage.webp is missing');
+    const tall = existsSync(join(dir, 'stage-tall.webp'));
+    const others = ['stage-square.webp', 'stage-short.webp', 'stage-flat.webp'].filter((file) => existsSync(join(dir, file)));
+    if (effect.stage === 'phone' && (tall || others.length > 0)) bad('only stage.webp is for a phone effect');
+    if (effect.stage === 'wide' && tall !== existsSync(join(dir, 'stage.webp'))) bad('stage.webp and stage-tall.webp come together');
+    if (effect.stage === 'wide' && !tall) for (const file of others) bad(`${file} comes with stage.webp and stage-tall.webp`);
+    const { squareTo } = effect;
+    if (squareTo !== undefined && !(squareTo > 1.2 && squareTo <= 2 && others.includes('stage-square.webp'))) bad('squareTo is a number over 1.2, up to 2, and comes with stage-square.webp');
     if (effect.since !== undefined && !/^\d+\.\d+\.\d+$/.test(effect.since)) bad('since is a version of Native Shell, as 0.12.0');
-
-    if (effect.banner !== undefined && (effect.banner !== true || order[0] !== id)) bad('banner is true, for the first of order.json alone');
 
     const { credit } = effect;
     if (credit?.kind === 'inspired') {
@@ -89,7 +98,10 @@ export function problems(root: string): string[] {
     if (!used.has(name)) bad('no effect shows it');
     if (photo.changes !== undefined && !text(photo.changes)) bad('changes says what was done to the picture');
     if (!Array.isArray(photo.of) || photo.of.length === 0) bad('of lists the photographs it is made from');
-    for (const { photographer, page, licence } of photo.of ?? []) if (!text(photographer) || !link(page) || !text(licence)) bad('a photograph has a photographer, a page and a licence');
+    for (const { photographer, page, licence, set } of photo.of ?? []) {
+      if (!text(photographer) || !link(page) || !text(licence)) bad('a photograph has a photographer, a page and a licence');
+      if (set !== undefined && (!text(set?.name) || !link(set.page))) bad('a set has a name and a page');
+    }
   }
   for (const file of folders(join(root, 'photos'))) {
     if (file !== 'photos.json' && !photos[file.replace(/(-small)?\.webp$/, '')]) found.push(`photos/${file}: is not in photos.json`);

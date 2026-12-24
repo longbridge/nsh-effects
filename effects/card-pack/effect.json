@@ -10,6 +10,7 @@
     "3D"
   ],
   "stage": "wide",
+  "squareTo": 1.6,
   "platforms": [
     "Web"
   ],

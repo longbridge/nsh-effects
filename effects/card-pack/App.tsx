@@ -170,6 +170,23 @@ fn shade(uv: vec2f) -> vec4f {
   return vec4f(film(c * 0.25 * edge), 1.0);
 }`;
 
+/** The shaders' `hash2`. */
+function hash2(x: number, y: number): [number, number] {
+  const n = Math.imul(Math.imul(x, 1597334673) ^ Math.imul(y, 3812015801), 1597334673);
+  const k = [n, Math.imul(n, 48271)].map((v) => v ^ (v >>> 15));
+  return [(k[0] & 65535) / 65535, (k[1] & 65535) / 65535];
+}
+/** The hairlines in the case's lid, worked out once and not for every pixel. */
+function scratches() {
+  const all = Array.from({ length: 16 }, (_, i) => ({ h: hash2(i, 3), g: hash2(i, 17) }));
+  const list = (name: string, type: string, rows: number[][]) =>
+    `const ${name} = array<${type}, 16>(${rows.map((row) => `${type}(${row.map((v) => v.toFixed(6)).join(", ")})`).join(", ")});`;
+  return [
+    list("SCRATCHES", "vec4f", all.map(({ h, g }) => [(g[0] - 0.5) * 1.1, (g[1] - 0.5) * 1.6, Math.cos(h[0] * 6.28318), Math.sin(h[0] * 6.28318)])),
+    list("SCRATCH_LOOKS", "vec2f", all.map(({ h, g }) => [h[1], 0.4 + 0.6 * g[0]])),
+  ].join("\n");
+}
+
 /** A card: its print, its finish, its paper edge, its shadow, and the hard case it can sit in. */
 const CARD = /* wgsl */ `
 struct Uniforms {
@@ -186,8 +203,9 @@ const ROUND: f32 = 0.032;
 const EDGE: f32 = 0.034;
 // How far down the signature begins.
 const SIGNED_AT: f32 = 0.800;
-// The picture under the shader: the photograph with the type on it, and for the
-// signed card its back beside that and below them what is stamped and signed.
+// The picture under the shader: the photograph with the type on it. For the
+// signed card, each on its side to keep it small: its back below that, and what
+// is stamped and signed at the right.
 // Which side is seen: the shader can show both.
 var<private> rear: bool;
 
@@ -221,6 +239,7 @@ fn unroll(p: vec2f, k: vec2f, base: f32) -> Roll {
   return o;
 }
 
+${scratches()}
 struct Print { through: vec3f, solid: f32 }
 
 // The front's inks at q (0..1 by 0..1.4): what light they let through, and
@@ -259,8 +278,8 @@ fn face(q: vec2f, p: vec3f, x: vec3f, y: vec3f, z: vec3f, d: vec3f, fine: f32) -
 
   if (rear || uniforms.back > 0.5) {
     let n = normalize(z + (x * (bow.x + grain * 0.05) + y * (bow.y + fiber * 0.04)));
-    // The signed card's back lies beside its front.
-    let t = sheet(clamp(u, vec2f(0.003), vec2f(0.997, 1.397)) + vec2f(select(0.0, 1.05, uniforms.signed_ > 0.5), 0.0));
+    let at_ = clamp(u, vec2f(0.003), vec2f(0.997, 1.397));
+    let t = sheet(select(at_, vec2f(at_.y, 2.43 - at_.x), uniforms.signed_ > 0.5));
     let stock = vec3f(0.905, 0.885, 0.835) * (1.0 + grain * 0.045 + fiber * 0.035);
     // Uncoated board drinks the ink: it is a little uneven.
     let c = mix(stock, t.rgb * (1.0 + grain * 0.16) + vec3f(0.02), t.a * (0.94 + 0.12 * grain));
@@ -303,8 +322,8 @@ fn face(q: vec2f, p: vec3f, x: vec3f, y: vec3f, z: vec3f, d: vec3f, fine: f32) -
   // The stamped number: foil pressed into the photograph.
   let m = u - vec2f(0.560, 0.016);
   if (m.x > 0.0 && m.x < 0.37 && m.y > 0.0 && m.y < 0.13) {
-    let here = sheet(vec2f(1.10, 1.45) + m).a;
-    let up = sheet(vec2f(1.10, 1.45) + m - vec2f(0.0018, 0.0024)).a;
+    let here = sheet(vec2f(1.06 + m.y, 1.40 - m.x)).a;
+    let up = sheet(vec2f(1.06 + m.y - 0.0024, 1.40 - m.x + 0.0018)).a;
     let sweep = 0.5 + 0.5 * cos((m.x * 1.0 + m.y * 1.6 + along * 1.1) * 15.0);
     c = c * (1.0 - 0.6 * max(up - here, 0.0)) + vec3f(0.30) * max(here - up, 0.0);
     c = mix(c, vec3f(0.93, 0.945, 0.965) * (0.56 + 0.46 * sweep + 0.35 * mirror) + vec3f(0.35) * max(here - up, 0.0), here);
@@ -312,7 +331,7 @@ fn face(q: vec2f, p: vec3f, x: vec3f, y: vec3f, z: vec3f, d: vec3f, fine: f32) -
   // The signature: a paint pen, straight on the photograph.
   let g2 = u - vec2f(0.0, SIGNED_AT);
   if (g2.y > 0.05 && g2.y < 0.36) {
-    let pen = sheet(vec2f(0.0, 1.42) + g2);
+    let pen = sheet(vec2f(1.03 + g2.y, 1.0 - g2.x));
     let wet = 0.82 + 0.36 * noise(u * 34.0);
     c = mix(c, vec3f(0.86, 0.87, 0.88) * light * wet + vec3f(0.16) * mirror, pen.a * 0.97);
   }
@@ -349,12 +368,7 @@ fn shade(uv: vec2f) -> vec4f {
   let fine = clamp(1.0 / (w * nsh.scale) * 186.0 * 2.0 - 0.16, 0.0, 2.0);
 
   var out = vec4f(0.0);
-  // Nothing reaches this far.
   let boxed = uniforms.held > 0.001;
-  if (!boxed) {
-    let far = s - uniforms.place;
-    if (length(far) > w * 1.15 + uniforms.lift) { return out; }
-  }
   // The shadow on what is below: its soft part, and the dark line of contact.
   let m = on_level(s, uniforms.rests);
   let case_half = vec2f(0.635, 0.860);
@@ -364,10 +378,20 @@ fn shade(uv: vec2f) -> vec4f {
   let gap = max(center.z - thick - m.z, 0.0);
   var dark = 0.0;
   let foot = m - center;
+  // Neither the card nor its shadow reaches this far. What stands up from the mat is seen beside its foot.
+  let reach = 18.0 + gap * 5.0 + w * (0.05 + 1.2 * (abs(sa) + abs(sb)) + 0.5 * uniforms.bend);
+  if (rounded(vec2f(dot(foot, x), dot(foot, y)), HALF * w, ROUND * w) > reach) {
+    if (!boxed) { return out; }
+    let base = m - shut;
+    if (rounded(vec2f(dot(base, x), dot(base, y)), case_half * w, 0.045 * w) > reach + w * (0.15 + 0.6 * to_come)) { return out; }
+  }
   if (uniforms.bend < 0.002) {
-    dark = 0.80 * hidden(m, center - z * thick, x, y, HALF * w, ROUND * w);
+    // Tilted in the hand it may reach below the mat on one side: no shadow there, and no hard line where it goes in.
+    let steep = min((abs(sa) + abs(sb)) * 3.0, 1.0);
+    let clear = dot(center - z * thick - m, z) / dot(lamp() - m, z);
+    dark = 0.80 * hidden(m, center - z * thick, x, y, HALF * w, ROUND * w) * mix(1.0, smoothstep(0.0, 0.03, clear), steep);
     let near = rounded(vec2f(dot(foot, x), dot(foot, y)), HALF * w, ROUND * w);
-    dark = max(dark, 0.62 * exp(-max(near, 0.0) / (2.2 + gap * 0.5)) * exp(-gap * 0.10));
+    dark = max(dark, 0.62 * exp(-max(near, 0.0) / (2.2 + gap * 0.5)) * exp(-gap * 0.10) * (1.0 - steep));
   } else {
     let l = normalize(lamp() - m);
     let up = m + l * (dot(center - z * thick - m, z) / dot(l, z)) - center;
@@ -420,13 +444,13 @@ fn shade(uv: vec2f) -> vec4f {
       // Scratches: hairlines that show only near the lamp's reflection.
       var scratch = 0.0;
       for (var i = 0; i < 16; i++) {
-        let h = hash2(vec2f(f32(i), 3.0));
-        let g = hash2(vec2f(f32(i), 17.0));
-        let ang = h.x * 6.28318;
-        let v = q - (g - vec2f(0.5)) * vec2f(1.1, 1.6);
-        let al = v.x * cos(ang) + v.y * sin(ang);
-        let ac = v.y * cos(ang) - v.x * sin(ang) + al * al * (h.y - 0.5) * 1.2;
-        scratch += (1.0 - smoothstep(0.0, px * 1.2, abs(ac))) * (1.0 - smoothstep(0.02, 0.05 + 0.16 * h.y, abs(al))) * (0.4 + 0.6 * g.x);
+        // Its middle, its direction, and how long and how clear it is.
+        let at = SCRATCHES[i];
+        let v = q - at.xy;
+        let al = v.x * at.z + v.y * at.w;
+        let k = SCRATCH_LOOKS[i];
+        let ac = v.y * at.z - v.x * at.w + al * al * (k.x - 0.5) * 1.2;
+        if (abs(ac) < px * 1.2) { scratch += (1.0 - smoothstep(0.0, px * 1.2, abs(ac))) * (1.0 - smoothstep(0.02, 0.05 + 0.16 * k.x, abs(al))) * k.y; }
       }
       let sheen = room(hp, r, 0.02);
       glass = WARM * (f * 2.6 * sheen + scratch * (0.05 + 0.55 * room(hp, r, 0.42)) * 0.42);
@@ -453,7 +477,11 @@ fn shade(uv: vec2f) -> vec4f {
   var card = vec4f(0.0);
   let flat = dot(ray, z);
   let slip = vec2f(dot(ray, x), dot(ray, y)) / flat;
-  for (var i = 0; i < 12; i++) {
+  // Beside the top sheet by more than the board's side shows, there is no other.
+  let above = o + ray * (dot(center - o, z) / flat) - center;
+  let beside = rounded(vec2f(dot(above, x), dot(above, y)) / w, HALF, ROUND) - length(slip) * deep() - px;
+  let sheets = select(12, 0, uniforms.bend < 0.002 && beside > 0.0);
+  for (var i = 0; i < sheets; i++) {
     let f = f32(i) / 11.0;
     let c = center - z * (f * thick);
     let p0 = o + ray * (dot(c - o, z) / flat);
@@ -499,9 +527,9 @@ fn shade(uv: vec2f) -> vec4f {
 /** The film of the pack as a relief: air, folds and creases. It never changes, so it is drawn once. */
 const RELIEF = /* wgsl */ `
 ${GRAIN}
-// In pack widths: 1 by 1.45, with a seal at each end.
-const HALF = vec2f(0.5, 0.725);
-const SEAL: f32 = 0.082;
+// In pack widths: 1 by 1.76, with a seal at each end.
+const HALF = vec2f(0.5, 0.88);
+const SEAL: f32 = 0.076;
 // One fold of the film: a soft valley with a crisp bottom, fading at its ends.
 fn fold(q: vec2f, a: vec2f, b: vec2f, w: f32) -> f32 {
   let ab = b - a;
@@ -519,37 +547,33 @@ fn ridge(q: vec2f, x: f32, lean: f32, bow: f32, w: f32) -> f32 {
   let d = (q.x - x - lean * q.y - bow * q.y * q.y) / w;
   return exp(-d * d) * w;
 }
-// The film's height: the cards make a flat raised block, air fills the rest,
-// folds run in from the seals, and the middle stays smooth.
+// The film's height: a cushion of air, tight at the seals. A few long folds run
+// in from the corners, where the film has too much width for its seal, and
+// short ones between them.
 fn height(q: vec2f) -> f32 {
   let inner = HALF.y - SEAL;
   let y = q.y / inner;
-  if (abs(y) > 1.0) {
-    return (0.0011 * sin(q.x * 330.0) + 0.0030 * noise(vec2f(q.x * 9.0, 2.0 + sign(q.y)))) * smoothstep(1.0, 1.02, abs(y));
+  if (abs(y) > 1.0) { return 0.0008 * sin(q.x * 420.0); }
+  let across = 1.0 - pow(min(abs(q.x) / 0.492, 1.0), 2.8);
+  let up = 1.0 - pow(abs(y), 4.5);
+  var h = 0.074 * across * up;
+  let end = sign(q.y);
+  let foot = inner - abs(q.y);
+  for (var i = 0; i < 6; i++) {
+    let f = f32(i) + select(0.0, 9.0, end > 0.0);
+    let k = hash2(vec2f(f, 5.0));
+    // Two long ones from the corners, four short ones between.
+    let long_ = i < 2;
+    let side = select(-1.0, 1.0, i == 0);
+    let a = vec2f(select((f32(i) - 3.5) * 0.23 + (k.x - 0.5) * 0.12, side * (0.44 - 0.04 * k.x), long_), end * inner);
+    let b = a + vec2f(select((k.y - 0.5) * 0.10, -side * (0.10 + 0.10 * k.y), long_), -end * select(0.10 + 0.20 * k.y * k.x, 0.34 + 0.14 * k.x, long_));
+    h += fold(q, a, b, select(0.017, 0.050, long_)) * select(1.0, 1.15, long_);
   }
-  let block = rounded(q - vec2f(0.004, 0.028), vec2f(0.405, 0.545), 0.15);
-  var h = 0.044 * (1.0 - smoothstep(-0.10, 0.085, block));
-  let air = max(0.0, 1.0 - y * y) * max(0.0, 1.0 - pow(abs(q.x) / 0.49, 2.6));
-  h += 0.030 * air * (2.0 - air);
-  for (var i = 0; i < 15; i++) {
-    let f = f32(i);
-    let r = hash2(vec2f(f, 5.0));
-    let s = hash2(vec2f(f, 23.0));
-    var a: vec2f;
-    var b: vec2f;
-    // From a seal, mostly straight in.
-    let side = select(-1.0, 1.0, i % 2 == 0);
-    a = vec2f((r.x - 0.5) * 0.96, side * inner);
-    b = a + vec2f((s.x - 0.5) * 0.30 - a.x * 0.25, -side * (0.07 + 0.22 * r.y * r.y));
-    h += fold(q, a, b, 0.030 + 0.020 * s.y) * select(0.8, 0.4, a.y > 0.0);
-  }
-  // Three long ones run from crimp to crimp beside the middle.
-  h += ridge(q, -0.375, 0.050, 0.10, 0.052) * 0.36 + ridge(q, 0.350, 0.075, -0.09, 0.060) * 0.34 + ridge(q, 0.440, -0.020, -0.06, 0.030) * 0.34;
-  let calm = smoothstep(0.16, 0.44, max(abs(q.x), abs(q.y) - 0.24));
-  h += (noise(q * vec2f(5.0, 2.6) + vec2f(3.0)) - 0.5) * 0.016 * calm + (noise(q * vec2f(13.0, 6.0)) - 0.5) * 0.0032 * calm;
-  // Soft at zero, so a deep fold flattens instead of cutting through.
-  h = 0.5 * (h + 0.012 + sqrt((h + 0.012) * (h + 0.012) + 0.00006));
-  return h * smoothstep(0.0, 0.05, 1.0 - abs(y)) * smoothstep(0.500, 0.425, abs(q.x));
+  // Wide soft waves down the sides, where it is drawn over the cards.
+  let calm = smoothstep(0.24, 0.46, abs(q.x)) * smoothstep(0.0, 0.10, foot);
+  h += (noise(vec2f(q.x * 4.0 + 3.0, q.y * 3.2)) - 0.5) * 0.034 * calm + (noise(q * vec2f(3.0, 2.0) + vec2f(7.0)) - 0.5) * 0.016;
+  h = 0.5 * (h + sqrt(h * h + 0.00002));
+  return h * smoothstep(-0.02, 0.08 + 0.16 * noise(vec2f(q.x * 4.0 + 1.0, end * 3.0)), foot) * smoothstep(0.500, 0.455, abs(q.x));
 }
 // Its slope in red and green, how open it lies to the room in blue, and its
 // height in alpha.
@@ -563,18 +587,90 @@ fn shade(uv: vec2f) -> vec4f {
   return vec4f(0.5 + 0.5 * s / (abs(s) + vec2f(0.3)) + grain, (open - 0.5) / 0.7 + grain.x, 0.6 + clamp(h * 3.0, 0.0, 0.4));
 }`;
 
+/** What is pressed into the film: the word. Drawn once. */
+const DIE = /* wgsl */ `
+${GRAIN}
+const HALF = vec2f(0.5, 0.88);
+// The shapes pressed into the film, in pack widths from its middle. The word is
+// built from strokes, so its edge, its bevel and the outlines round it are all
+// one distance.
+fn box(p: vec2f, a: vec2f, b: vec2f) -> f32 {
+  let d = abs(p - (a + b) * 0.5) - (b - a) * 0.5;
+  return length(max(d, vec2f(0.0))) + min(max(d.x, d.y), 0.0);
+}
+// A box with its corners cut.
+fn cut(p: vec2f, a: vec2f, b: vec2f, k: f32) -> f32 {
+  let h = (b - a) * 0.5;
+  let v = abs(p - (a + b) * 0.5);
+  return max(box(p, a, b), (v.x + v.y - h.x - h.y + k) * 0.7071);
+}
+// A letter one high, its top left at 0: a stem is .32 wide, a bar .25 high.
+fn letter(i: i32, p: vec2f) -> f32 {
+  let s = 0.32;
+  let b = 0.25;
+  switch i {
+    case 0: { return min(box(p, vec2f(0.0), vec2f(0.94, b)), box(p, vec2f(0.47 - s * 0.5, 0.0), vec2f(0.47 + s * 0.5, 1.0))); }
+    case 1: { return max(cut(p, vec2f(0.0), vec2f(1.04, 1.0), 0.20), -cut(p, vec2f(s, b), vec2f(1.04 - s, 1.0 - b), 0.07)); }
+    case 2: { return max(max(cut(p, vec2f(0.0, -0.6), vec2f(1.02, 1.0), 0.20), -p.y), -cut(p, vec2f(s, -1.0), vec2f(1.02 - s, 1.0 - b), 0.07)); }
+    case 3: { return max(max(cut(p, vec2f(0.0), vec2f(0.98, 1.0), 0.20), -cut(p, vec2f(s, b), vec2f(0.98 - s, 1.0 - b), 0.07)), -box(p, vec2f(0.5, 0.385), vec2f(2.0, 0.615))); }
+    case 4: { return min(min(box(p, vec2f(0.0), vec2f(s, 1.0)), box(p, vec2f(1.0 - s, 0.0), vec2f(1.0, 1.0))), box(p, vec2f(0.1, 0.375), vec2f(0.9, 0.625))); }
+    case 5: { return min(box(p, vec2f(0.0), vec2f(s, 1.0)), box(p, vec2f(0.0, 1.0 - b), vec2f(0.84, 1.0))); }
+    case 6: { return box(p, vec2f(0.0), vec2f(s, 1.0)); }
+    case 7: {
+      // Its diagonal runs from corner to corner.
+      let way = normalize(vec2f(0.44, 1.0));
+      let line = abs(dot(p - vec2f(0.53, 0.5), vec2f(way.y, -way.x))) - 0.185;
+      return max(min(min(box(p, vec2f(0.0), vec2f(0.29, 1.0)), box(p, vec2f(0.77, 0.0), vec2f(1.06, 1.0))), line), box(p, vec2f(0.0), vec2f(1.06, 1.0)));
+    }
+    default: { return min(min(box(p, vec2f(0.0), vec2f(s, 1.0)), box(p, vec2f(0.0), vec2f(0.90, b))), min(box(p, vec2f(0.0, 0.385), vec2f(0.82, 0.615)), box(p, vec2f(0.0, 1.0 - b), vec2f(0.90, 1.0)))); }
+  }
+}
+// The letters from..to in a line high, its top left at at, leaning by lean and
+// drawn out to tall.
+fn line_of(q: vec2f, at: vec2f, high: f32, tall: f32, lean: f32, first: i32, last: i32) -> f32 {
+  var widths = array<f32, 9>(0.94, 1.04, 1.02, 0.98, 1.0, 0.84, 0.32, 1.06, 0.90);
+  var p = (q - at) / high;
+  p.y /= tall;
+  p.x += (p.y - 1.0) * lean;
+  var d = 9.0;
+  var x = 0.0;
+  for (var i = first; i <= last; i++) {
+    d = min(d, letter(i, p - vec2f(x, 0.0)));
+    x += widths[i] + 0.105;
+  }
+  return d * high;
+}
+const BEVEL: f32 = 0.0125;
+fn word(q: vec2f) -> f32 {
+  return min(line_of(q, vec2f(-0.395, -0.130), 0.1420, 1.0, 0.20, 0, 4), line_of(q, vec2f(-0.424, 0.032), 0.2180, 1.0, 0.20, 5, 8));
+}
+// Slope in red and green, distance from the word in blue.
+fn shade(uv: vec2f) -> vec4f {
+  let q = (uv - vec2f(0.5)) * HALF * 2.0;
+  let e = 0.0011;
+  let d = word(q);
+  var slope = vec2f(0.0);
+  if (d < 0.0) {
+    // Its rim slopes down all round, its face is a shallow roof.
+    let to = vec2f(word(q + vec2f(e, 0.0)) - word(q - vec2f(e, 0.0)), word(q + vec2f(0.0, e)) - word(q - vec2f(0.0, e))) / (2.0 * e);
+    slope = to * smoothstep(BEVEL + 0.0012, BEVEL - 0.0012, -d);
+  }
+  let grain = (hash2(uv * nsh.size * nsh.scale) - vec2f(0.5)) / 255.0;
+  return vec4f(0.5 + 0.5 * slope + grain, clamp((d + 0.03) / 0.10, 0.0, 1.0), 1.0);
+}`;
+
 /** The shape of the pack's film, and its silver inside. */
 const FILM = /* wgsl */ `
-// The film's own shape, in pack widths: 1 by 1.45, with a seal at each end.
-const HALF = vec2f(0.5, 0.725);
-const SEAL: f32 = 0.082;
-const CUT: f32 = -0.560;
+// The film's own shape, in pack widths: 1 by 1.76, with a seal at each end.
+const HALF = vec2f(0.5, 0.88);
+const SEAL: f32 = 0.076;
+const CUT: f32 = -0.725;
 const LEAN_OF_FLAP = vec2f(0.98902, -0.14781);
 fn cut_at(x: f32) -> f32 { return CUT + (noise(vec2f(x * 14.0, 3.0)) - 0.5) * 0.020 + (noise(vec2f(x * 60.0, 8.0)) - 0.5) * 0.008; }
 fn outline(q: vec2f) -> f32 {
   let v = q.y / HALF.y;
-  let pull = 0.016 * (1.0 - pow(abs(v), 6.0)) + 0.006 * (noise(vec2f(q.y * 7.0, sign(q.x) * 3.0)) - 0.5);
-  let teeth = abs(fract(q.x * 38.0) - 0.5) * 0.020;
+  let pull = 0.016 * (1.0 - pow(abs(v), 5.0)) + 0.004 * (noise(vec2f(q.y * 7.0, sign(q.x) * 3.0)) - 0.5);
+  let teeth = abs(fract(q.x * 56.0) - 0.5) * 0.008;
   return max(abs(q.x) - HALF.x + pull, abs(q.y) - HALF.y + teeth);
 }
 // The silver inside: it bends a little on its way, and long soft lights run along it.
@@ -639,19 +735,20 @@ fn shade(uv: vec2f) -> vec4f {
 
 /** The front of the pack, over the cards. */
 const PACK = /* wgsl */ `
-struct Uniforms { stage: vec2f, lamp: vec2f, place: vec2f, spin: f32, wide: f32, tear: f32, flap: f32, press: f32, touch: vec2f, full: f32, sheet: vec2f, a: vec3f }
+struct Uniforms { stage: vec2f, lamp: vec2f, place: vec2f, spin: f32, wide: f32, tear: f32, flap: f32, press: f32, touch: vec2f, full: f32, sheet: vec2f, hand: vec2f }
 ${WORLD}
 ${FILM}
 fn sheet(at: vec2f) -> vec4f { return sample_content(at / uniforms.sheet); }
 
 // The film's relief at q, drawn once: slope, openness, height.
 fn relief(q: vec2f) -> vec4f {
-  let r = sheet(vec2f(2.10, 0.0) + clamp(q + HALF, vec2f(0.003), vec2f(0.997, 1.447)));
+  let r = sheet(vec2f(1.05, 0.0) + clamp(q + HALF, vec2f(0.003), HALF * 2.0 - vec2f(0.003)));
   let k = r.xy * 2.0 - vec2f(1.0);
   return vec4f(0.3 * k / max(vec2f(1.0) - abs(k), vec2f(0.05)), 0.5 + 0.7 * r.z, max(r.w - 0.6, 0.0) / 3.0);
 }
 // A fingertip on the pack: the film gives, and creases run out from it.
 fn dent(q: vec2f) -> vec2f {
+  if (uniforms.press < 0.001) { return vec2f(0.0); }
   let v = q - uniforms.touch;
   let r = length(v) + 0.0001;
   let a = atan2(v.y, v.x);
@@ -663,43 +760,110 @@ fn dent(q: vec2f) -> vec2f {
   return (out_ * hollow * 0.85 + side * fold * 2.3) * uniforms.press;
 }
 
+// The foil's colours, one after another and as light as each other: rose, gold, aqua, violet.
+const STOPS = array<vec3f, 5>(vec3f(1.0, 0.44, 0.60), vec3f(1.0, 0.76, 0.36), vec3f(0.36, 0.88, 0.86), vec3f(0.62, 0.48, 1.0), vec3f(1.0, 0.44, 0.60));
+fn prism(t: f32) -> vec3f {
+  let at = fract(t) * 4.0;
+  let f = fract(at);
+  let k = f * f * (3.0 - 2.0 * f);
+  let i = i32(min(at, 3.0));
+  return mix(STOPS[i], STOPS[i + 1], k);
+}
+
+// What a polished surface that leans by n shows of a studio: light above, a dark line at eye level, a pale floor.
+fn studio(n: vec2f) -> f32 {
+  let v = n.y * 1.05 + n.x * 0.42 + uniforms.hand.y * 2.2 + uniforms.hand.x * 1.5;
+  let sky = mix(1.25, 0.30, smoothstep(-0.95, -0.06, v)) + 0.75 * exp(-pow((v + 0.50) / 0.13, 2.0));
+  let floor_ = mix(0.10, 0.74, smoothstep(0.02, 0.62, v)) * mix(1.0, 0.35, smoothstep(0.62, 1.1, v));
+  return mix(sky, floor_, smoothstep(-0.035, 0.035, v));
+}
+// The shards of the print: where the two lines of each cross x = 0, how far they lean, and its ink.
+const SHARDS = array<vec4f, 9>(
+  vec4f(-0.62, 0.10, 1.10, 0.95), vec4f(0.02, 0.34, 0.95, 1.25), vec4f(-0.30, -0.06, 1.05, 1.28),
+  vec4f(0.42, 0.78, 1.10, 0.90), vec4f(-0.80, -0.66, 1.35, 1.02), vec4f(-0.13, 0.02, 1.62, 1.30),
+  vec4f(0.20, 0.27, 0.80, 1.05), vec4f(-0.52, -0.44, 0.92, 1.24), vec4f(0.62, 0.70, 1.30, 1.02));
+const INKS = array<vec3f, 9>(
+  vec3f(0.022, 0.110, 0.78), vec3f(0.012, 0.045, 0.36), vec3f(0.060, 0.330, 1.0),
+  vec3f(0.018, 0.080, 0.62), vec3f(0.050, 0.270, 0.98), vec3f(0.006, 0.010, 0.040),
+  vec3f(0.110, 0.480, 1.0), vec3f(0.008, 0.016, 0.075), vec3f(0.045, 0.230, 0.90));
 // The outside of the film at q, with its sheet's axes.
 fn outside(q: vec2f, p: vec3f, x: vec3f, y: vec3f, z: vec3f, d: vec3f) -> vec3f {
   let film_at = relief(q);
   let s = film_at.xy * uniforms.full + dent(q) * smoothstep(0.5, 0.42, abs(q.x)) * smoothstep(HALF.y - SEAL, HALF.y - SEAL - 0.06, abs(q.y));
   let n = normalize(z - x * s.x - y * s.y);
-  let r = reflect(d, n);
   let light = lit(p, n);
-  let u = q + s * 0.0015 + HALF;
-  let seal = smoothstep(HALF.y - SEAL - 0.001, HALF.y - SEAL + 0.001, abs(q.y));
-  // The print: the photograph and the type on it, the pack's ink until they are there.
-  let t = sheet(clamp(u, vec2f(0.003), vec2f(0.997, 1.447)));
-  let ink = mix(uniforms.a, t.rgb, t.a);
-  // Satin lacquer: the lamp runs along the folds as wide soft bands, and leaves what lies flat clear.
+  let px = 0.75 / (uniforms.wide * nsh.scale);
+  let u = clamp(q + s * 0.0015 + HALF, vec2f(0.003), HALF * 2.0 - vec2f(0.003));
+  // The film is metal: it shows the lamp, the dim room and a white card propped up by the near edge of the desk.
+  let m = normalize(n - x * uniforms.hand.x - y * uniforms.hand.y);
+  let rr = reflect(d, m);
+  let at = (p + rr * (lamp().z / max(rr.z, 0.1))).xy / lamp().z;
+  let card = smoothstep(-0.16, 0.16, at.y) * exp(-pow((at.x - 0.05) / 0.62, 2.0));
+  let see = room(p, rr, 0.16) + 0.30 * card;
+  let glint = pow(clamp(see, 0.0, 1.6), 2.4);
   let away = pow(1.0 - max(dot(-d, n), 0.0), 5.0);
-  let folded = smoothstep(0.05, 0.55, length(s));
-  var c = ink * (0.14 + 0.96 * light) * WARM;
-  c += WARM * ((0.030 + 0.150 * folded + 0.4 * away) * room(p, r, 0.42) + 0.20 * folded * room(p, r, 0.24));
-  // Where a fold leans just so, the lamp runs down it in one long soft line; its far flank catches the window.
-  let sides = smoothstep(0.20, 0.42, abs(q.x)) + 0.8 * smoothstep(0.46, 0.62, abs(q.y));
-  let toward = (s.x * 0.90 + s.y * 0.40 - 0.40) / 0.13;
-  let from_ = (s.x + 0.46) / 0.10;
-  c += WARM * sides * light * (0.40 * exp(-toward * toward) + 0.15 * exp(-from_ * from_));
-  // What is stamped in silver, and the seals, are the film itself.
-  let m = sheet(vec2f(0.0, 1.47) + (u - vec2f(0.0, 0.93)));
-  let in_word = step(0.93, u.y) * step(u.y, 1.44);
-  let bare = m.a * in_word * (1.0 - seal);
-  let wavy = x * (noise(q * vec2f(9.0, 13.0)) - 0.5) + y * (noise(q * vec2f(11.0, 7.0) + vec2f(8.0)) - 0.5);
-  let fine_n = normalize(n - (x * s.x + y * s.y) * 0.8 + wavy * 0.42 + (x * (noise(q * 240.0) - 0.5) + y * (noise(q * 240.0 + vec2f(4.0)) - 0.5)) * 0.05);
-  let rr = reflect(d, fine_n);
-  // A white card propped up by the near edge of the desk fills the lower half.
-  let fill_at = (p + rr * (lamp().z / max(rr.z, 0.1))).xy / lamp().z;
-  let fill = exp(-pow((fill_at.y + 0.06) / 0.34, 2.0)) * exp(-pow((fill_at.x + 0.12) / 0.80, 2.0));
-  let mirror = room(p, rr, 0.18) + 0.80 * fill;
-  c += WARM * 0.075 * fill * (1.0 - bare);
-  let silver = vec3f(0.92, 0.94, 0.97) * (0.40 + 1.05 * mirror);
-  c = mix(c, silver, bare);
-  c = mix(c, uniforms.a * (0.16 + 1.25 * mirror) + vec3f(0.30) * mirror * mirror, seal * 0.86);
+  let h = normalize(lamp() - p) - d;
+  let turn = dot(h, y) * 1.55 + dot(h, x) * 1.15 + (uniforms.hand.x + uniforms.hand.y) * 1.7 + s.x * 0.5 + s.y * 0.4;
+  let die = sheet(vec2f(2.10, 0.0) + u);
+  let lean = die.xy * 2.0 - vec2f(1.0);
+  var far = die.z * 0.10 - 0.03;
+  let band = smoothstep(-px, px, abs(q.y) - (HALF.y - SEAL));
+  let v = q.y / HALF.y;
+  let deep = smoothstep(0.05, 0.95, v);
+  let foil = 0.20 + 0.36 * light + 0.95 * see;
+  let gloss = pow(clamp(studio(s * 1.15 + vec2f(0.0, 0.12)) - 0.42, 0.0, 1.2), 1.6);
+  // Shards laid over each other: each a wedge between two lines, with its own ink and its own grain in the foil.
+  var ink_ = vec3f(0.010, 0.030, 0.20);
+  var which = 9.0;
+  var hair = 0.0;
+  for (var i = 0; i < 9; i++) {
+    let w = SHARDS[i];
+    // Lines that climb to the right, as the word leans.
+    let a = (q.y + q.x * w.z - w.x) / sqrt(1.0 + w.z * w.z);
+    let b = (w.y - q.y - q.x * w.w) / sqrt(1.0 + w.w * w.w);
+    let d_ = min(a, b);
+    let on = smoothstep(-px, px, d_);
+    ink_ = mix(ink_, INKS[i], on);
+    which = select(which, f32(i), d_ > 0.0);
+    hair = mix(hair, 1.0 - smoothstep(0.0016, 0.0016 + px * 2.0, d_), on);
+  }
+  // The pitch: the centre circle, run off the right edge, the halfway line against the lean of the shards, and the
+  // spot. No ink on them but a breath of blue: the foil itself.
+  let c0 = q - vec2f(0.335, -0.385);
+  let ring = abs(length(c0) - 0.560) - 0.017;
+  let half_ = abs(dot(c0, vec2f(0.966, -0.259))) - 0.017;
+  let mark = 1.0 - smoothstep(-px, px, min(min(ring, half_), length(c0) - 0.052));
+  ink_ = mix(ink_, mix(ink_, vec3f(0.46, 0.68, 1.0), 0.84), mark);
+  ink_ *= 1.0 - 0.88 * deep;
+  // Fine rules in the foil, turned from shard to shard: one after another they meet the lamp.
+  let way = which * 2.39996 + mark * 1.1;
+  let rule = dot(q, vec2f(cos(way), sin(way))) / 0.0085;
+  let ruled = 0.5 + 0.5 * cos(6.28318 * rule);
+  let flash = pow(0.5 + 0.5 * cos(6.28318 * (turn * 1.5 + which * 0.381 + dot(q, vec2f(sin(way), cos(way))) * 0.45)), 4.0);
+  var c = ink_ * foil * (0.72 + 0.34 * ruled + 1.7 * flash * (0.45 + 0.55 * ruled));
+  c += mix(vec3f(0.45, 0.70, 1.0), prism(turn * 1.4 + which * 0.3), 0.30) * (0.115 * flash * ruled + hair * (0.10 + 0.55 * flash)) * (1.0 - 0.85 * deep);
+  c += mix(vec3f(0.80, 0.90, 1.0), ink_, 0.15) * (0.40 * glint + 0.26 * gloss) * (1.0 - 0.45 * deep);
+  // The word: chrome, on a dark line, a bright one and its shape behind.
+  let face = 0.5 - 0.5 * clamp(select((q.y + 0.059) / 0.071, (q.y - 0.141) / 0.109, q.y > 0.022), -1.0, 1.0);
+  let rim = smoothstep(0.35, 0.75, length(lean));
+  let polished = mix(studio(vec2f(s.x * 0.5, 0.62 - 1.25 * face + s.y * 0.6)), studio(lean * 0.80 + s * 0.4) * 1.12, rim);
+  let chrome = mix(vec3f(0.80, 0.86, 1.0), vec3f(1.0, 0.985, 0.95), smoothstep(0.2, 0.9, polished)) * (0.10 + 0.90 * polished) * (0.60 + 0.42 * light) + vec3f(0.18) * glint;
+  // What lies between the letters belongs to the shape.
+  let gap = vec2f(q.x + (q.y - 0.10) * 0.20 - 0.010, q.y - 0.055);
+  far = min(far, rounded(gap, vec2f(0.330, 0.160), 0.01) + 0.012);
+  let accent = vec3f(0.62, 0.76, 0.10) * (0.52 * light + 0.60 * see + 0.16);
+  c = mix(c, vec3f(0.0, 0.004, 0.02), 0.60 * smoothstep(0.066, 0.038, far));
+  c = mix(c, accent, 1.0 - smoothstep(-px, px, far - 0.0370));
+  c = mix(c, vec3f(0.006, 0.010, 0.035) * (0.6 + see), 1.0 - smoothstep(-px, px, far - 0.0285));
+  c = mix(c, chrome, 1.0 - smoothstep(-px, px, die.z * 0.10 - 0.03));
+  // The small print.
+  let ink = sheet(u);
+  c = mix(c, ink.rgb * (0.95 * light + 0.45 * see), ink.a);
+  // The seals: bare metal, crimped.
+  let bare = vec3f(0.80, 0.82, 0.86) * (0.16 + 0.36 * light + 0.95 * see) + vec3f(0.22) * glint;
+  c = mix(c, bare, band);
+  c = mix(c, ink.rgb * (0.70 * light + 0.30 * see), ink.a * band);
+  c += WARM * 0.25 * away * see;
   // Hollows see less of the room.
   return c * film_at.z;
 }
@@ -750,7 +914,7 @@ ${FILM}
 // When it has come off it turns about its middle and falls.
 const BEND: f32 = 0.030;
 fn loose(q: vec2f) -> vec2f {
-  let m = vec2f(1.06, -0.80);
+  let m = vec2f(1.06, -0.955);
   let v = q - m - uniforms.away;
   let c = cos(uniforms.turn);
   let s = sin(uniforms.turn);
@@ -784,6 +948,12 @@ fn shade(uv: vec2f) -> vec4f {
   let ground = seat(s, 0.0);
   let l = normalize(lamp() - ground.p);
   let high = 0.05 * (1.0 - uniforms.flat_) + uniforms.up;
+  // Neither the strip nor its shadow reaches this far.
+  let from_tip = loose(ground.q) - tip_of(uniforms.tear);
+  let reach = 0.03 + high * 2.4;
+  let along = dot(from_tip, LEAN_OF_FLAP);
+  let across = dot(from_tip, vec2f(-LEAN_OF_FLAP.y, LEAN_OF_FLAP.x));
+  if (abs(across) > 0.36 + reach || along < -0.05 - reach || along > 1.15 + reach) { return vec4f(0.0); }
   let toward = vec2f(dot(l, ground.x), dot(l, ground.y)) / l.z;
   // Its shadow: near and dark when it lies, wide and faint above the mat.
   var out = vec4f(0.0);
@@ -913,7 +1083,7 @@ const PLAYERS: Player[] = [
       ["2024-25", "Port Ellery", 30, 6, 14],
       ["2025-26", "Port Ellery", 36, 11, 13],
     ],
-    bio: "Played every minute of the autumn run that took the harbor club from ninth to second, most of it in the rain.",
+    bio: "Played every minute of the autumn run that took the harbour club from ninth to second, most of it in the rain.",
   },
   {
     first: "Jonas",
@@ -947,7 +1117,6 @@ interface Type {
   /** Space between letters, in sizes. */
   space?: number;
   align?: "left" | "center" | "right";
-  slant?: number;
 }
 const FAMILY = '"Helvetica Neue", Helvetica, Arial, sans-serif';
 
@@ -957,7 +1126,7 @@ function type(
   text: string,
   x: number,
   y: number,
-  { size, weight = 700, color = "#ffffff", narrow = 1, space = 0, align = "left", slant = 0 }: Type,
+  { size, weight = 700, color = "#ffffff", narrow = 1, space = 0, align = "left" }: Type,
 ) {
   // Set large and drawn small: widths of tiny type come back rounded.
   const scale = size / 100;
@@ -969,7 +1138,7 @@ function type(
   const width = (widths.reduce((sum, w) => sum + w, 0) - space * 100) * narrow * scale;
   cx.save();
   cx.translate(x - (align === "center" ? width / 2 : align === "right" ? width : 0), y);
-  cx.transform(narrow * scale, 0, -slant * scale, scale, 0, 0);
+  cx.scale(narrow * scale, scale);
   let at = 0;
   letters.forEach((letter, i) => {
     cx.fillText(letter, at, 0);
@@ -977,6 +1146,77 @@ function type(
   });
   cx.restore();
   return width;
+}
+
+/** The letters of the word as outlines, each one high: what is pressed into the pack, for print. Holes run the other way round. */
+const LETTERS: Record<string, { wide: number; outlines: number[][][] }> = {
+  T: { wide: 0.94, outlines: [[[0, 0], [0.94, 0], [0.94, 0.25], [0.63, 0.25], [0.63, 1], [0.31, 1], [0.31, 0.25], [0, 0.25]]] },
+  O: {
+    wide: 1.04,
+    outlines: [
+      [[0.2, 0], [0.84, 0], [1.04, 0.2], [1.04, 0.8], [0.84, 1], [0.2, 1], [0, 0.8], [0, 0.2]],
+      [[0.39, 0.25], [0.32, 0.32], [0.32, 0.68], [0.39, 0.75], [0.65, 0.75], [0.72, 0.68], [0.72, 0.32], [0.65, 0.25]],
+    ],
+  },
+  U: { wide: 1.02, outlines: [[[0, 0], [0.32, 0], [0.32, 0.68], [0.39, 0.75], [0.63, 0.75], [0.7, 0.68], [0.7, 0], [1.02, 0], [1.02, 0.8], [0.82, 1], [0.2, 1], [0, 0.8]]] },
+  C: {
+    wide: 0.98,
+    outlines: [
+      [
+        [0.2, 0], [0.78, 0], [0.98, 0.2], [0.98, 0.385], [0.66, 0.385], [0.66, 0.32], [0.59, 0.25], [0.39, 0.25], [0.32, 0.32], [0.32, 0.68],
+        [0.39, 0.75], [0.59, 0.75], [0.66, 0.68], [0.66, 0.615], [0.98, 0.615], [0.98, 0.8], [0.78, 1], [0.2, 1], [0, 0.8], [0, 0.2],
+      ],
+    ],
+  },
+  H: { wide: 1, outlines: [[[0, 0], [0.32, 0], [0.32, 0.375], [0.68, 0.375], [0.68, 0], [1, 0], [1, 1], [0.68, 1], [0.68, 0.625], [0.32, 0.625], [0.32, 1], [0, 1]]] },
+  L: { wide: 0.84, outlines: [[[0, 0], [0.32, 0], [0.32, 0.75], [0.84, 0.75], [0.84, 1], [0, 1]]] },
+  I: { wide: 0.32, outlines: [[[0, 0], [0.32, 0], [0.32, 1], [0, 1]]] },
+  N: { wide: 1.06, outlines: [[[0, 0], [0.512, 0], [0.77, 0.586], [0.77, 0], [1.06, 0], [1.06, 1], [0.548, 1], [0.29, 0.414], [0.29, 1], [0, 1]]] },
+  E: { wide: 0.9, outlines: [[[0, 0], [0.9, 0], [0.9, 0.25], [0.32, 0.25], [0.32, 0.385], [0.82, 0.385], [0.82, 0.615], [0.32, 0.615], [0.32, 0.75], [0.9, 0.75], [0.9, 1], [0, 1]]] },
+};
+/** Its two lines as they stand on the pack: left end, top and height, in pack widths from the mark's corner. */
+const WORD: [string, number, number, number][] = [
+  ["TOUCH", 0.066, 0.037, 0.142],
+  ["LINE", 0.037, 0.199, 0.218],
+];
+
+/** The pack's mark in small, its top left at (x, y): chrome letters on a dark shape with a lime rim. */
+function drawMark(cx: Pen, x: number, y: number, wide: number) {
+  const outline = () => {
+    cx.beginPath();
+    for (const [word, left, top, high] of WORD) {
+      let at = left;
+      for (const { wide, outlines } of [...word].map((letter) => LETTERS[letter])) {
+        for (const points of outlines) {
+          points.forEach(([px, py], i) => {
+            const to = [at + (px + (1 - py) * 0.2) * high, top + py * high] as const;
+            if (i) cx.lineTo(...to);
+            else cx.moveTo(...to);
+          });
+          cx.closePath();
+        }
+        at += (wide + 0.105) * high;
+      }
+    }
+  };
+  cx.save();
+  cx.translate(x, y);
+  cx.scale(wide / 0.868, wide / 0.868);
+  cx.lineJoin = "round";
+  for (const [color, rim] of [["#aebf35", 0.037], ["#06080f", 0.026]] as const) {
+    outline();
+    cx.strokeStyle = color;
+    cx.lineWidth = rim * 2;
+    cx.stroke();
+  }
+  // What lies between the letters belongs to the shape.
+  shape(cx, "#06080f", [[0.16, 0.06], [0.80, 0.06], [0.74, 0.40], [0.09, 0.40]]);
+  const chrome = cx.createLinearGradient(0, 0.037, 0, 0.417);
+  for (const [at, color] of [[0, "#ffffff"], [0.18, "#e4e8f0"], [0.22, "#a9b0bd"], [0.37, "#f1f3f7"], [0.43, "#ffffff"], [0.70, "#dfe3eb"], [0.74, "#9aa1af"], [1, "#f4f5f8"]] as const) chrome.addColorStop(at, color);
+  outline();
+  cx.fillStyle = chrome;
+  cx.fill();
+  cx.restore();
 }
 
 function shape(cx: Pen, color: string, points: number[][]) {
@@ -987,25 +1227,16 @@ function shape(cx: Pen, color: string, points: number[][]) {
   cx.fill();
 }
 
-/** The set's wordmark: a line of type standing on the touchline. */
-function wordmark(cx: Pen, x: number, y: number, size: number, color: string, align: Type["align"] = "left") {
-  const width = type(cx, "TOUCHLINE", x, y, { size, weight: 800, narrow: 0.78, space: 0.02, slant: 0.16, align, color });
-  const left = align === "center" ? x - width / 2 : align === "right" ? x - width : x;
-  cx.fillStyle = color;
-  cx.fillRect(left - size * 0.10, y + size * 0.13, width + size * 0.06, size * 0.075);
-}
-
 /** The type on the photograph, in card widths times `w`: small, in the shade at its foot. */
 function drawFront(cx: Pen, player: Player, w: number) {
   cx.save();
   cx.scale(w, w);
-  const shade = cx.createLinearGradient(0, 1.02, 0, 1.37);
-  shade.addColorStop(0, "rgba(8,11,12,0)");
-  shade.addColorStop(0.6, "rgba(8,11,12,0.62)");
-  shade.addColorStop(1, "rgba(8,11,12,0.86)");
+  // The photograph has gone where the words begin: no line of it runs behind them.
+  const shade = cx.createLinearGradient(0, 0.90, 0, 1.20);
+  for (const [at, dark] of [[0, 0], [0.25, 0.10], [0.5, 0.40], [0.75, 0.80], [1, 0.97]]) shade.addColorStop(at, `rgba(8,11,12,${dark})`);
   cx.fillStyle = shade;
-  cx.fillRect(0, 1.02, 1, 0.38);
-  wordmark(cx, 0.080, 0.112, 0.034, "#ffffff");
+  cx.fillRect(0, 0.90, 1, 0.50);
+  drawMark(cx, 0.072, 0.066, 0.215);
   type(cx, player.first, 0.078, 1.246, { size: 0.038, weight: 500, color: "#e9e6de" });
   type(cx, player.last, 0.077, 1.311, { size: 0.062, weight: 700 });
   type(cx, player.place, 0.922, 1.262, { size: 0.032, weight: 500, align: "right", color: "#e9e6de" });
@@ -1013,13 +1244,27 @@ function drawFront(cx: Pen, player: Player, w: number) {
   cx.restore();
 }
 
-/** What is stamped or signed: drawn below the print, picked up by the shader. */
+/** Draws on its side: what stands `at` a corner reads upward from there. */
+function sideways(cx: Pen, x: number, y: number, draw: () => void) {
+  cx.save();
+  cx.translate(x, y);
+  cx.rotate(-Math.PI / 2);
+  draw();
+  cx.restore();
+}
+
+/** What is stamped or signed: drawn beside the print, picked up by the shader. */
 function drawExtras(cx: Pen, serial: string, w: number) {
   cx.save();
   cx.scale(w, w);
-  type(cx, serial, 1.460, 1.546, { size: 0.050, weight: 700, narrow: 0.92, space: 0.03, align: "right", color: "#ffffff" });
-  // The signature: "J. Dufray" in one hurried go.
-  cx.translate(0.128, 1.494);
+  sideways(cx, 0.03, 1.40, () => type(cx, serial, 0.360, 0.096, { size: 0.050, weight: 700, narrow: 0.92, space: 0.03, align: "right", color: "#ffffff" }));
+  sideways(cx, 0, 1, () => drawSignature(cx));
+  cx.restore();
+}
+
+/** "J. Dufray" in one hurried go. */
+function drawSignature(cx: Pen) {
+  cx.translate(0.128, 0.074);
   cx.scale(0.92, 0.92);
   cx.strokeStyle = "#ffffff";
   cx.lineCap = "round";
@@ -1094,7 +1339,6 @@ function drawExtras(cx: Pen, serial: string, w: number) {
     cx.lineWidth = width * 0.68;
     cx.stroke();
   }
-  cx.restore();
 }
 
 function lines(cx: Pen, text: string, width: number, narrow: number) {
@@ -1168,37 +1412,40 @@ function drawBack(cx: Pen, player: Player, w: number) {
   // The foot: the set and the card's number in it.
   cx.fillStyle = ink;
   cx.fillRect(0.05, 1.212, 0.90, 0.004);
-  wordmark(cx, 0.072, 1.272, 0.052, ink);
-  type(cx, "2026-27 First Series", 0.066, 1.33, { size: 0.038, weight: 500, color: "#45433f" });
+  drawMark(cx, 0.066, 1.238, 0.215);
+  type(cx, "First Series", 0.318, 1.27, { size: 0.04, weight: 700, color: dark });
+  type(cx, "Season 26/27", 0.318, 1.33, { size: 0.038, weight: 500, color: "#45433f" });
   if (player.signed) type(cx, "Signed", 0.934, 1.27, { size: 0.04, weight: 700, align: "right", color: dark });
   type(cx, `TL26-${player.number}`, 0.934, 1.33, { size: 0.038, weight: 500, align: "right", color: "#45433f" });
   cx.restore();
 }
 
-/** The type on the pack's photograph; its silver parts are drawn below, for the stamp. */
+/** The small print: the season above the word, and below it the series, the count and the fine line. */
 function drawPack(cx: Pen, w: number) {
   cx.save();
   cx.scale(w, w);
-  type(cx, "2026-27 First Series", 0.5, 0.205, { size: 0.042, weight: 600, align: "center", color: "#f4f1e8" });
-  type(cx, "Haldrek", 0.066, 0.205, { size: 0.038, weight: 700, color: "#f4f1e8" });
-  type(cx, "Hobby", 0.934, 0.205, { size: 0.038, weight: 700, align: "right", color: "#f4f1e8" });
-  // Shade under the wordmark, so the stamp has something to stand on.
-  const shade = cx.createLinearGradient(0, 0.78, 0, 1.37);
-  shade.addColorStop(0, "rgba(8,11,12,0)");
-  shade.addColorStop(0.5, "rgba(5,26,18,0.55)");
-  shade.addColorStop(1, "rgba(5,26,18,0.74)");
-  cx.fillStyle = shade;
-  cx.fillRect(0, 0.78, 1, 0.67);
-  type(cx, "5 football cards", 0.5, 1.286, { size: 0.052, weight: 600, align: "center", color: "#f4f1e8" });
-  type(cx, "One signed card in every pack", 0.5, 1.340, { size: 0.036, weight: 500, align: "center", color: "#dcd9d0" });
-  cx.translate(0, 1.47 - 0.93);
-  wordmark(cx, 0.505, 1.192, 0.160, "#ffffff", "center");
+  type(cx, "SEASON", 0.075, 0.206, { size: 0.026, weight: 800, narrow: 1.15, space: 0.12 });
+  type(cx, "26/27", 0.073, 0.264, { size: 0.068, weight: 900, narrow: 1.12, space: -0.02 });
+  type(cx, "FIRST SERIES", 0.5, 1.262, { size: 0.056, weight: 900, narrow: 1.22, space: 0.06, align: "center" });
+  type(cx, "FOOTBALL TRADING CARDS", 0.5, 1.306, { size: 0.027, weight: 700, narrow: 1.15, space: 0.13, align: "center", color: "#b9c6e6" });
+  // The plate leans like the word.
+  shape(cx, "#bfd730", [[0.176, 1.385], [0.848, 1.385], [0.824, 1.497], [0.152, 1.497]]);
+  type(cx, "5", 0.196, 1.480, { size: 0.108, weight: 900, narrow: 1.10, color: "#05070f" });
+  type(cx, "CARDS PER PACK", 0.290, 1.436, { size: 0.043, weight: 900, narrow: 1.17, space: 0.02, color: "#05070f" });
+  type(cx, "1 SIGNED CARD IN EVERY PACK", 0.290, 1.476, { size: 0.0235, weight: 700, narrow: 1.12, space: 0.045, color: "#05070f" });
+  type(cx, "Players, clubs and seasons are made up. Any likeness is chance.", 0.5, 1.600, { size: 0.0205, weight: 500, space: 0.02, align: "center", color: "#aab6d6" });
   cx.restore();
 }
 
 // ---- Things on the mat -----------------------------------------------------
 
 const LAYER = { position: "absolute", left: 0, top: 0, right: 0, bottom: 0 } as const;
+/** The least room between a card on the mat and the window's edge, and at its foot, where the buttons are. */
+const RIM = 14;
+const BUTTONS = 62;
+/** How far a card that lies there reaches from its middle, as it may be turned, and how near the last card's middle that may be: in card widths. */
+const PILE = { x: 0.6, y: 0.74 };
+const NEAREST = 1.06;
 const LAMP: [number, number] = [-0.40, -0.80];
 const COUNT = 5;
 /** The last card, at the bottom of the stack. */
@@ -1209,9 +1456,13 @@ const HIT = COUNT - 1;
  */
 type Part = "speck" | "edge" | "all";
 const SPECK = { width: 9, height: 9 };
+const SPECK_WIDE = SPECK.height / 2.47;
 /** A card's thickness, in card widths, as the shader has it. */
 const BOARD = 0.0135;
 const rad = (degrees: number) => (degrees * Math.PI) / 180;
+
+/** How long the pack is, in its widths. */
+const LONG = 1.76;
 
 /** How the sealed pack lies, in degrees. */
 const PACK_SPIN = -2.6;
@@ -1235,6 +1486,26 @@ function Photo(props: { src: string; wide: number; long: number }) {
       style={{ position: "absolute", left: 0, top: 0, width: props.wide, height: props.wide * props.long }}
     />
   );
+}
+
+/** Nothing to see: a drawing that is the same as before is not made again. */
+const mark = (cx: Pen, times: number) => cx.fillRect(0, 0, 0, times);
+
+/**
+ * How often a print has been drawn: once more, `after` so many milliseconds, whenever `what` it reads changes. Chrome
+ * draws type on a canvas from letters it keeps on the GPU, and now and then (about one opening in 500) one is used before
+ * it is there in full: half an "e" is missing. The second time they are all there.
+ */
+function drawnTwice(what: () => unknown, after: () => number) {
+  const times = signal(0);
+  let later: ReturnType<typeof setTimeout> | undefined;
+  effect(() => {
+    what();
+    clearTimeout(later);
+    later = setTimeout(() => times.set(untracked(times) + 1), untracked(after));
+  });
+  cleanup(() => clearTimeout(later));
+  return times;
 }
 
 interface CardLook {
@@ -1265,7 +1536,10 @@ function Card(props: {
   stage: Size;
   seed: number;
   look: CardLook;
+  /** When its print is drawn again, in milliseconds. */
+  again: number;
 }) {
+  const times = drawnTwice(() => [props.part, props.back, props.wide], () => props.again);
   const look = computed(() => props.look);
   const all = () => props.part === "all";
   const edge = () => props.part === "edge";
@@ -1273,9 +1547,9 @@ function Card(props: {
     all() ? props.box : edge() ? { width: Math.round(props.packed * 0.65) * 2, height: Math.round(props.packed * 0.15) * 2 } : SPECK;
   /** Where the middle of what is drawn is, from the middle of the card. */
   const off = () => (edge() ? -Math.round(props.packed * 0.68) : 0);
-  const wide = () => (all() ? props.wide : edge() ? props.packed : SPECK.width / 2.1);
-  /** How far the print goes, and where what is stamped or signed begins under it. */
-  const printed = () => (!props.player.signed || edge() ? Math.min(box().width, Math.ceil(wide() * 1.02)) : box().width);
+  const wide = () => (all() ? props.wide : edge() ? props.packed : SPECK_WIDE);
+  /** How far the print goes. */
+  const printed = () => Math.min(box().width, Math.ceil(wide() * 1.02));
   const below = () => (edge() ? box().height : Math.ceil(wide() * 1.41));
   return (
     <ShaderEffect
@@ -1312,25 +1586,24 @@ function Card(props: {
       {!props.back && <Photo src={props.player.photo} wide={wide()} long={1.4} />}
       <Canvas
         draw={(cx) => {
-          if (props.back) return drawBack(cx, props.player, wide());
-          drawFront(cx, props.player, wide());
-          if (!props.player.signed) return;
-          // Both sides of the last card show as it turns.
-          cx.save();
-          cx.translate(wide() * 1.05, 0);
-          drawBack(cx, props.player, wide());
-          cx.restore();
+          mark(cx, times());
+          if (props.back) drawBack(cx, props.player, wide());
+          else drawFront(cx, props.player, wide());
         }}
         style={{ position: "absolute", left: 0, top: 0, width: printed(), height: below() }}
       />
       {!props.back && !edge() && props.player.signed && (
-        <Canvas
-          draw={(cx) => {
-            cx.translate(0, -below());
-            drawExtras(cx, props.serial, wide());
-          }}
-          style={{ position: "absolute", left: 0, top: below(), width: box().width, height: box().height - below() }}
-        />
+        <>
+          {/* Both sides of the last card show as it turns. */}
+          <Canvas
+            draw={(cx) => sideways(cx, 0, wide(), () => drawBack(cx, props.player, wide()))}
+            style={{ position: "absolute", left: 0, top: wide() * 1.43, width: wide() * 1.41, height: wide() * 1.02 }}
+          />
+          <Canvas
+            draw={(cx) => drawExtras(cx, props.serial, wide())}
+            style={{ position: "absolute", left: wide() * 1.03, top: 0, width: wide() * 0.42, height: wide() * 1.42 }}
+          />
+        </>
       )}
     </ShaderEffect>
   );
@@ -1398,6 +1671,21 @@ function letGo(value: AnimatedValue, from: number, to: number, velocity: number,
   value.set(to + off);
   return value.spring(to, { ...spring, velocity: speed });
 }
+
+/** As `letGo`, and at rest once it is within `near` of the end for good: the spring would draw for as long again what nobody sees. */
+function comeToRest(value: AnimatedValue, from: number, to: number, velocity: number, spring: { stiffness: number; damping: number }, near: number) {
+  const step = FRAME / 4;
+  let off = from - to;
+  let speed = velocity;
+  let time = 0;
+  for (let t = step; t < 4; t += step) {
+    speed -= (spring.stiffness * off + spring.damping * speed) * step;
+    off += speed * step;
+    if (Math.abs(off) > near) time = t;
+  }
+  const rest = setTimeout(() => value.set(to), time * 1000);
+  letGo(value, from, to, velocity, spring).then(() => clearTimeout(rest));
+}
 const STOP = Easing.out(Easing.cubic);
 
 /** What to do next. "busy" while the pack opens or a new one comes. */
@@ -1414,6 +1702,7 @@ function createPack(wide: () => number) {
   const drag = createAnimatedValue(0);
   const start = createAnimatedValue(0);
   let startNow = 0;
+  let dragged = 0; // `drag`, as the last hand left it
   let grabbed = 0;
   let torn = 0;
   const finger = drag.add(start);
@@ -1454,6 +1743,7 @@ function createPack(wide: () => number) {
       full.set(1);
       flap.set(1);
       startNow = 0;
+      dragged = 0;
       torn = 0;
       // Forget how far the last one was torn.
       memory.set(0);
@@ -1467,12 +1757,14 @@ function createPack(wide: () => number) {
       hideGuide();
       const gap = grabbed - torn;
       if (gap > wide() * 0.4) return;
-      startNow += gap;
+      // Not from where it is torn to: the last hand may have gone back from there.
+      startNow = grabbed - dragged;
       start.timing(startNow, { duration: gap > 0 ? 110 : 1, easing: Easing.out(Easing.quad) });
     },
     /** Whether it is torn far enough to open. It has to be a pull: holding the far end alone tears nothing. */
     release(e: PanEvent) {
-      torn = Math.max(torn, (e.value?.x ?? 0) + startNow);
+      dragged = e.value?.x ?? dragged;
+      torn = Math.max(torn, dragged + startNow);
       const done = torn / wide();
       return !e.cancelled && (done > 0.86 || (done > 0.30 && e.velocity.x > 900));
     },
@@ -1519,27 +1811,42 @@ const inMiddle = (stage: Size, box: Size) =>
     height: box.height,
   }) as const;
 
-/** Where the pack lies: a little after the finger that pushes it. */
+/** How far the finger has pushed the pack: it comes a little after it. */
+const pushOf = (foil: Foil) => ({
+  x: foil.nudge.x.interpolate({ inputRange: [-260, 0, 260], outputRange: [-34, 0, 34] }),
+  y: foil.nudge.y.interpolate({ inputRange: [-260, 0, 260], outputRange: [-34, 0, 34] }),
+});
+
+/** Where the pack lies. */
 const placeOf = (foil: Foil) => ({
-  x: foil.at.x.add(foil.nudge.x.interpolate({ inputRange: [-260, 0, 260], outputRange: [-34, 0, 34] })),
-  y: foil.at.y.add(foil.nudge.y.interpolate({ inputRange: [-260, 0, 260], outputRange: [-34, 0, 34] })),
+  x: foil.at.x.add(pushOf(foil).x),
+  y: foil.at.y.add(pushOf(foil).y),
   turn: foil.at.spin.add(foil.nudge.x.interpolate({ inputRange: [-260, 0, 260], outputRange: [-1.6, 0, 1.6] })).mul(Math.PI / 180),
 });
 
+/** How far a push tilts the pack: its foil turns in the light. */
+const tilt = (pushed: AnimatedNode) => pushed.interpolate({ inputRange: [-260, 0, 260], outputRange: [-0.16, 0, 0.16] });
+
 /** The pack in its three layers: the back under the cards, the front over them until they are out, the strip on top. */
-function Pack(props: { foil: Foil; wide: number; stage: Size; home: Spot; camera: Camera; frontOver: boolean; stripOver: boolean }) {
+function Pack(props: { foil: Foil; wide: number; stage: Size; home: Spot; camera: Camera; frontOver: boolean; stripOver: boolean; packGone: boolean; stripGone: boolean; cardsLaid: boolean }) {
   const { foil } = props;
   const { x, y, turn } = placeOf(foil);
   const origin = createAnimatedValue(0);
+  const times = drawnTwice(() => props.wide, () => 440);
   // Its height is the pack's with a rim for its shadow, taken off both ends alike so that it stays on the same pixels.
   const frontBox = (): Size => ({
     width: Math.round(props.wide * 3.15),
-    height: Math.round(props.wide * 2.05) - 2 * Math.round(props.wide * 0.125),
+    height: Math.round(props.wide * 2.27) - 2 * Math.round(props.wide * 0.08),
   });
-  const wallBox = (): Size => ({ width: Math.round(props.wide * 1.30), height: Math.round(props.wide * 1.76) });
+  /** From the stage's top to where the strip ends when it lies upright, and where its middle is. */
+  const stripBox = () => {
+    const height = Math.min(props.stage.height, Math.round(props.stage.height / 2 + props.home.y + props.wide * 0.62 + 40));
+    return { width: props.stage.width, height, middle: (height - props.stage.height) / 2 };
+  };
+  const wallBox = (): Size => ({ width: Math.round(props.wide * 1.30), height: Math.round(props.wide * 2.07) });
   return (
     <>
-      <View style={{ pointerEvents: "none", zIndex: 1, ...inMiddle(props.stage, wallBox()), transform: props.camera(x, y) }}>
+      <View style={{ pointerEvents: "none", zIndex: 1, opacity: props.packGone ? 0 : 1, ...inMiddle(props.stage, wallBox()), transform: props.camera(x, y) }}>
         <Shader
           source={WALL}
           uniforms={{
@@ -1557,6 +1864,7 @@ function Pack(props: { foil: Foil; wide: number; stage: Size; home: Spot; camera
         style={{
           pointerEvents: "none",
           zIndex: props.frontOver ? 20 : 2,
+          opacity: props.packGone ? 0 : 1,
           ...inMiddle(props.stage, frontBox()),
           transform: props.camera(x, y),
         }}
@@ -1575,40 +1883,48 @@ function Pack(props: { foil: Foil; wide: number; stage: Size; home: Spot; camera
             touch: [foil.touch.x, foil.touch.y],
             full: foil.full,
             sheet: [frontBox().width / props.wide, frontBox().height / props.wide],
-            a: "#1f8055",
+            hand: [tilt(foil.nudge.x), tilt(foil.nudge.y)],
           }}
           style={frontBox()}
         >
-          <Photo src="/effects/photos/pack-ball.webp" wide={props.wide} long={1.45} />
           <Canvas
-            draw={(cx) => drawPack(cx, props.wide)}
-            style={{ position: "absolute", left: 0, top: 0, width: Math.ceil(props.wide * 1.04), height: frontBox().height }}
+            draw={(cx) => {
+              mark(cx, times());
+              drawPack(cx, props.wide);
+            }}
+            style={{ position: "absolute", left: 0, top: 0, width: props.wide, height: props.wide * LONG }}
           />
           <Shader
             source={RELIEF}
-            style={{ position: "absolute", left: props.wide * 2.1, top: 0, width: props.wide, height: props.wide * 1.45 }}
+            style={{ position: "absolute", left: props.wide * 1.05, top: 0, width: props.wide, height: props.wide * LONG }}
+          />
+          <Shader
+            source={DIE}
+            style={{ position: "absolute", left: props.wide * 2.1, top: 0, width: props.wide, height: props.wide * LONG }}
           />
         </ShaderEffect>
       </View>
-      <View style={{ pointerEvents: "none", zIndex: props.stripOver ? 30 : 3, ...LAYER, transform: props.camera(origin, origin) }}>
-        <Shader
-          source={STRIP}
-          uniforms={{
-            stage: [props.stage.width, props.stage.height],
-            lamp: LAMP,
-            place: [props.home.x, props.home.y],
-            home: [0, 0],
-            spin: rad(PACK_SPIN),
-            wide: props.wide,
-            tear: foil.tear(),
-            away: [foil.strip.x, foil.strip.y],
-            turn: foil.strip.turn,
-            up: foil.strip.up,
-            flat_: foil.strip.flat,
-          }}
-          style={{ flex: 1 }}
-        />
-      </View>
+      <If when={props.cardsLaid}>
+        <View style={{ pointerEvents: "none", zIndex: props.stripOver ? 30 : 3, opacity: props.stripGone ? 0 : 1, ...inMiddle(props.stage, stripBox()), transform: props.camera(origin, origin.add(stripBox().middle)) }}>
+          <Shader
+            source={STRIP}
+            uniforms={{
+              stage: [props.stage.width, props.stage.height],
+              lamp: LAMP,
+              place: [props.home.x, props.home.y],
+              home: [0, stripBox().middle],
+              spin: rad(PACK_SPIN),
+              wide: props.wide,
+              tear: foil.tear(),
+              away: [foil.strip.x, foil.strip.y],
+              turn: foil.strip.turn,
+              up: foil.strip.up,
+              flat_: foil.strip.flat,
+            }}
+            style={{ flex: 1 }}
+          />
+        </View>
+      </If>
     </>
   );
 }
@@ -1622,7 +1938,7 @@ function TearHandle(props: { foil: Foil; wide: number; stage: Size; onTouch: () 
       style={{
         pointerEvents: "box-none",
         zIndex: 40,
-        ...inMiddle(props.stage, { width: props.wide, height: props.wide * 1.45 }),
+        ...inMiddle(props.stage, { width: props.wide, height: props.wide * LONG }),
         transform: [{ translateX: x }, { translateY: y }, { rotate: foil.at.spin }],
       }}
     >
@@ -1631,7 +1947,7 @@ function TearHandle(props: { foil: Foil; wide: number; stage: Size; onTouch: () 
         pan={foil.nudge}
         onTouchStart={(e) => {
           foil.touch.x.set(e.locationX / props.wide - 0.5);
-          foil.touch.y.set(e.locationY / props.wide - 0.725);
+          foil.touch.y.set(e.locationY / props.wide - LONG / 2);
           foil.press.spring(1, { stiffness: 320, damping: 30 });
         }}
         onTouchEnd={() => foil.press.spring(0.16, { stiffness: 120, damping: 24 })}
@@ -1880,11 +2196,17 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
   /** The front of the pack lies over the cards until they are out, and the strip over all until it falls. */
   const frontOver = signal(true);
   const stripOver = signal(true);
+  /** What has left the stage is not drawn. */
+  const packGone = signal(false);
+  const stripGone = signal(false);
   /** The steps done once already, and whether the top card is held. */
   const learned = signal({ sealed: false, cards: false, last: false });
   const held = signal(false);
   /** How many cards are drawn full size, from the top one: only that one in a sealed pack. Each one's pictures are large. */
   const made = signal(0);
+  /** How many have at least their edges, and how many are there at all: the pack comes first, alone. */
+  const edged = signal(0);
+  const laid = signal(0);
   let skipping = false;
   const learn = (what: "sealed" | "cards" | "last") => {
     if (!skipping) learned.update((all) => ({ ...all, [what]: true }));
@@ -1897,14 +2219,21 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
 
   const w = () => stage().width;
   const h = () => stage().height;
-  const narrow = () => w() < 700;
-  const cardWide = () => Math.round(narrow() ? Math.min(w() * 0.66, h() * 0.33) : Math.min(w() * 0.35, h() * 0.468));
+  /** Higher than wide: the cards taken lie below the stack and not beside it. */
+  const narrow = () => h() > w() * 1.1 || (w() < 700 && w() < h() * 1.6);
+  /** A phone on its side: the words under the pack need their room. */
+  const low = () => h() < 480;
+  /** How wide the last card can be between the piles, once the camera is close: in a wide window all of them stay whole. */
+  const widest = () => (w() / 2 - RIM) / (NEAREST + PILE.x);
+  const cardWide = () =>
+    Math.round(narrow() ? Math.min(w() * 0.66, h() * 0.33) : Math.min(w() * 0.35, h() * (low() ? 0.375 : 0.42), widest() / 1.12));
   const cardTall = () => cardWide() * 1.4;
-  const packWide = () => Math.round(cardWide() / 0.816);
-  const packTall = () => packWide() * 1.45;
-  const sealedAt = (): Spot => ({ x: 0, y: narrow() ? -h() * 0.01 : h() * 0.012 });
+  const packWide = () => Math.round(cardWide() / 0.86);
+  const packTall = () => packWide() * LONG;
+  const sealedAt = (): Spot => ({ x: 0, y: -h() * (narrow() ? 0.01 : low() ? 0.028 : 0.004) });
   const stackAt = (): Spot => (narrow() ? { x: 0, y: -h() * 0.195 } : { x: 0, y: -4 });
-  const asideAt = (): Spot => (narrow() ? { x: -w() * 0.50, y: h() * 0.52 } : { x: -w() * 0.425, y: h() * 0.58 });
+  /** Below the stage, wholly: the empty pack is pulled off that way. */
+  const gone = (): Spot => ({ x: -packWide() * 0.18, y: h() / 2 + packTall() * 0.56 + 30 });
   /** Where each card lies in the stack: squared by hand, not by a machine, and turned as it was in the pack. */
   const jitter = (i: number) => ({ x: [2, -3, 4, -2, 0][i], y: [0, 3, -2, 4, 2][i], spin: PACK_SPIN + [0.1, 1.6, -1.1, 1.9, 0.6][i] });
   const levels = () => {
@@ -1912,15 +2241,28 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     const thick = cardWide() * 0.036;
     return [0, 1, 2, 3, 4].map((i) => (i === HIT ? 0 : thick + (HIT - 1 - i) * board));
   };
+  /** Which way each card was thrown. */
+  let ways: Spot[] = [];
   /** Where a card comes to rest when it is thrown that way: clear of the stack, on the others. */
-  const landing = (n: number, way: Spot): Spot & { spin: number } => {
+  const landing = (n: number, way = ways[n] ?? { x: 1, y: 0.1 }): Spot & { spin: number } => {
     const loose = [{ x: 6, y: -10, spin: 7 }, { x: -14, y: 14, spin: -5 }, { x: 12, y: 2, spin: 3 }, { x: -4, y: -6, spin: -9 }][n];
     const side = way.x < 0 ? -1 : 1;
-    if (narrow()) return { x: clamp(way.x, -1, 1) * w() * 0.17 + loose.x, y: h() * 0.285 + loose.y, spin: loose.spin + side * 4 };
+    // Below the stack, and so far down that the edge cuts the photograph and never the words at its foot.
+    if (narrow()) return { x: clamp(way.x, -1, 1) * w() * 0.17 + loose.x, y: h() / 2 - cardWide() * 0.37 + loose.y * 0.6, spin: loose.spin + side * 4 };
+    // Whole in the window when the camera is close, too, and above the buttons.
+    const near = Math.max(closest(), 1);
+    const room = (w() / 2 - RIM) / near / cardWide();
+    // With little room it lies straighter, so that the stack does not cover its name.
+    const tight = room < 1.1 + PILE.x;
+    const far = (room - (tight ? 0.565 : PILE.x)) * cardWide();
+    const high = (h() / 2 - RIM) / near - PILE.y * cardWide();
+    // With little room at the sides the hint under the last card would reach it, too.
+    const foot = tight ? Math.min(h() / 2 - BUTTONS, (cardTall() * near) / 2 + 22) : h() / 2 - BUTTONS;
+    const deep = foot / near - PILE.y * cardWide();
     return {
-      x: side * cardWide() * 1.1 + loose.x,
-      y: clamp(way.y, -0.8, 0.8) * h() * 0.14 + loose.y * 1.5,
-      spin: loose.spin * side + side * 2,
+      x: side * Math.min(cardWide() * 1.1 + loose.x * side, far - 7 + loose.x * 0.5),
+      y: clamp(clamp(way.y, -0.8, 0.8) * h() * 0.14 + loose.y * 1.5, -high, deep),
+      spin: (loose.spin + 2) * side * (tight ? 0.5 : 1),
     };
   };
 
@@ -1929,8 +2271,13 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
   /** How close it is, and how far it has come from the middle of the mat to the stack. */
   const zoom = createAnimatedValue(1);
   const aim = createAnimatedValue(0);
-  const closest = () => (narrow() ? 1.24 : Math.min(1.24, (h() * 0.86) / cardTall()));
-  const caseClose = () => Math.min(closest(), narrow() ? (w() * 0.94) / (cardWide() * 1.27) : (h() * 0.93) / (cardWide() * 1.72));
+  const closest = () => (narrow() ? 1.24 : Math.min(1.24, (h() * (low() ? 0.77 : 0.82)) / cardTall(), widest() / cardWide()));
+  const caseClose = () => {
+    if (narrow()) return Math.min(closest(), (w() * 0.94) / (cardWide() * 1.27));
+    // On a small phone's side the buttons stand beside the case.
+    const beside = low() ? Math.max(1, (w() / 2 - 252) / (cardWide() * 0.62)) : 9;
+    return Math.min(closest(), (h() * 0.93) / (cardWide() * 1.72), beside);
+  };
   const seen = (value: AnimatedNode, axis: "x" | "y") => value.sub(aim.mul(stackAt()[axis])).mul(zoom);
   /** Everything but the mat, when a new pack is laid down. */
   const slide = createAnimatedValue(0);
@@ -1940,10 +2287,12 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
 
   const cards = Array.from({ length: COUNT }, createCard);
   const foil = createPack(packWide);
+  /** The cards in it go with the pack when it is pushed. */
+  const pushed = pushOf(foil);
   /** Carries the whole stack out of the pack; the cards keep their picture on the way. */
   const haul = { x: createAnimatedValue(0), y: createAnimatedValue(0) };
   const inPack = (): Spot => {
-    const down = -0.023 * packWide();
+    const down = -0.036 * packWide();
     return {
       x: sealedAt().x - Math.sin(rad(PACK_SPIN)) * down - stackAt().x,
       y: sealedAt().y + Math.cos(rad(PACK_SPIN)) * down - stackAt().y,
@@ -1989,16 +2338,24 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
   /** After a change of size: the same step, laid out again. */
   const settle = () => {
     const now = untracked(step);
-    if (now === "sealed" || now === "busy") return lay();
-    const gone = untracked(taken);
+    if (now === "sealed" || now === "busy") lay();
+    if (opening) {
+      // What is on its way was sent to places in the old size: it is there at once instead.
+      run++;
+      return opened();
+    }
+    if (now === "sealed" || now === "busy") return;
+    if (!untracked(stripGone)) restStrip();
+    const off = untracked(taken);
     for (const [i, card] of cards.entries()) {
-      const at = i < gone ? landing(i, { x: 1, y: 0 }) : { x: stackAt().x + jitter(i).x, y: stackAt().y + jitter(i).y };
+      const up = i === untracked(picked);
+      const at = i < off && !up ? landing(i) : { x: stackAt().x + (up ? 0 : jitter(i).x), y: stackAt().y + (up ? 0 : jitter(i).y) };
       card.x.set(at.x);
       card.y.set(at.y);
     }
-    foil.at.x.set(asideAt().x);
-    foil.at.y.set(asideAt().y);
-    if (gone > 2) zoom.set(untracked(cased) ? caseClose() : closest());
+    foil.at.x.set(gone().x);
+    foil.at.y.set(gone().y);
+    if (off > 2) zoom.set(untracked(cased) ? caseClose() : closest());
   };
 
   // ---- Opening ----
@@ -2009,12 +2366,20 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
    */
   const makeFirst = () => {
     if (made() === 0) made.set(1);
+    edged.set(COUNT);
+    laid.set(COUNT);
   };
-  /** Before the guide's fingertip comes in. */
+  /** Before the guide's fingertip comes in, one card at a time, so that no frame waits for them all. */
   const makeFirstSoon = async () => {
     const mine = run;
-    await wait(350);
-    if (mine === run) makeFirst();
+    await wait(60);
+    while (mine === run && edged() < COUNT) {
+      const n = edged() + 1;
+      if (made() === 0) made.set(1);
+      edged.set(n);
+      laid.set(Math.max(laid(), n));
+      await wait(48);
+    }
   };
   /** The others once the strip is off, one at a time, before they are pushed out of the pack. */
   const makeRest = async () => {
@@ -2023,6 +2388,36 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
       made.set(made() + 1);
       await wait(48);
     }
+  };
+
+  /** The strip where it lies in the end. */
+  const restStrip = () => {
+    const land = stripRest();
+    foil.strip.x.set(land.x);
+    foil.strip.y.set(land.y);
+    foil.strip.turn.set(land.turn);
+    foil.strip.up.set(0);
+    foil.strip.flat.set(1);
+  };
+  /** While the pack comes open by itself. */
+  let opening = false;
+  /** The pack is open and off the desk, the cards lie there: all at once. */
+  const opened = () => {
+    opening = false;
+    made.set(COUNT);
+    foil.drag.set(packWide() * 1.2);
+    foil.flap.set(0);
+    restStrip();
+    foil.at.x.set(gone().x);
+    foil.at.y.set(gone().y);
+    foil.at.spin.set(-7);
+    foil.full.set(0.6);
+    haul.x.set(0);
+    haul.y.set(0);
+    stripOver.set(false);
+    frontOver.set(false);
+    packGone.set(true);
+    step.set("cards");
   };
 
   /** Tears what is left, drops the strip and brings the cards out. */
@@ -2036,30 +2431,14 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     foil.press.timing(0, { duration: 200 });
     foil.nudge.x.spring(0, HAND);
     foil.nudge.y.spring(0, HAND);
-    const wide = packWide();
     if (reduceMotion()) {
       await fade.timing(0, { duration: 140 });
       if (mine !== run) return;
-      made.set(COUNT);
-      foil.drag.set(wide * 1.2);
-      foil.flap.set(0);
-      const land = stripRest();
-      foil.strip.x.set(land.x);
-      foil.strip.y.set(land.y);
-      foil.strip.turn.set(land.turn);
-      foil.strip.flat.set(1);
-      foil.at.x.set(asideAt().x);
-      foil.at.y.set(asideAt().y);
-      foil.at.spin.set(-16);
-      foil.full.set(0.6);
-      haul.x.set(0);
-      haul.y.set(0);
-      stripOver.set(false);
-      frontOver.set(false);
-      step.set("cards");
+      opened();
       await fade.timing(1, { duration: 200 });
       return;
     }
+    opening = true;
     await foil.finish(hand);
     if (mine !== run) return;
     makeRest();
@@ -2095,25 +2474,28 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     push(0.46, 420);
     await wait(110);
     if (mine !== run) return;
-    // The empty pack is pulled off below and laid aside.
-    foil.at.y.timing(asideAt().y, { duration: 560, easing: Easing.inOut(Easing.quad) });
+    // The empty pack is pulled off below, out of the stage.
+    foil.at.y.timing(gone().y, { duration: 760, easing: Easing.inOut(Easing.quad) });
     foil.full.timing(0.6, { duration: 500 });
     await wait(370);
     if (mine !== run) return;
     frontOver.set(false);
-    foil.at.x.timing(asideAt().x, { duration: 620, easing: SLOW });
-    foil.at.spin.timing(-16, { duration: 700, easing: SLOW });
+    foil.at.x.timing(gone().x, { duration: 390, easing: SLOW });
+    foil.at.spin.timing(-7, { duration: 390, easing: SLOW });
     haul.x.timing(0, { duration: 520, easing: SLOW });
     await haul.y.timing(0, { duration: 560, easing: Easing.inOut(Easing.cubic) });
     if (mine !== run) return;
+    opening = false;
+    packGone.set(true);
     step.set("cards");
   };
 
   /**
    * Where the strip lies in the end, from where it comes off, in pack widths: close beside the pack and whole in view,
-   * as level as the room there lets it, and upright along the edge of a narrow screen.
+   * as level as the room there lets it, and upright along the edge of a narrow screen. Or, `out`, over that edge: it
+   * goes with the first card.
    */
-  const stripRest = () => {
+  const stripRest = (out = false) => {
     const wide = packWide();
     const edge = 12;
     const beside = wide * 0.55;
@@ -2125,14 +2507,14 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
       y: (Math.sin(rad(lean)) / 2 + Math.cos(rad(lean)) * 0.09) * wide,
     };
     const at = {
-      x: Math.min(beside + half.x, w() / 2 - edge - half.x),
+      x: out ? w() / 2 + half.x + 50 : Math.min(beside + half.x, w() / 2 - edge - half.x),
       y: Math.max(sealedAt().y - packTall() * (narrow() ? 0 : 0.3), half.y + edge - h() / 2),
     };
     const v = { x: (at.x - sealedAt().x) / wide, y: (at.y - sealedAt().y) / wide };
     const c = Math.cos(rad(PACK_SPIN));
     const s = Math.sin(rad(PACK_SPIN));
     // Torn off it leans the other way already, by 20 degrees.
-    return { x: v.x * c + v.y * s - 1.06, y: v.y * c - v.x * s + 0.80, turn: rad(lean + 20) };
+    return { x: v.x * c + v.y * s - 1.06, y: v.y * c - v.x * s + 0.845, turn: rad(lean + 20) };
   };
 
   // ---- The cards ----
@@ -2143,18 +2525,31 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     cards[i].lift.spring(level + (on ? cardWide() * 0.05 : 0), HAND);
   };
 
+  /** Pushes the torn strip off the desk. */
+  const dropStrip = async () => {
+    const mine = run;
+    if (!reduceMotion()) {
+      const { x, y } = stripRest(true);
+      foil.strip.x.timing(x, { duration: 520, easing: Easing.in(Easing.quad) });
+      await foil.strip.y.timing(y, { duration: 520, easing: Easing.in(Easing.quad) });
+    } else await wait(120);
+    if (mine === run) stripGone.set(true);
+  };
+
   /** Takes the top card off, the way it is thrown: by the hand, which held it or its corner, or by itself. */
   const take = async (hand?: PanEvent, way: Spot = narrow() ? { x: 0.2, y: 1 } : { x: 1, y: 0.1 }, by: "drag" | "pull" = "drag") => {
     const n = taken();
     if (step() !== "cards" || n >= HIT) return;
     const mine = run;
     const card = cards[n];
-    const to = landing(n, way);
+    ways[n] = way;
+    const to = landing(n);
     learn("cards");
     held.set(false);
     taken.set(n + 1);
     orders.update((all) => all.map((z, i) => (i === n ? 40 + n : z)));
     if (n + 1 === HIT) step.set("last");
+    if (n === 0) dropStrip();
     const at = { x: hand?.value?.x ?? 0, y: hand?.value?.y ?? 0 };
     if (by === "pull") {
       letGo(card.pull.x, at.x, 0, 0, HAND);
@@ -2179,13 +2574,13 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
       // The throw's speed goes into the glide; a hand's push does the rest.
       const speed = { x: clamp(hand?.velocity.x ?? 0, -3200, 3200), y: clamp(hand?.velocity.y ?? 0, -3200, 3200) };
       const home = { x: stackAt().x + jitter(n).x, y: stackAt().y + jitter(n).y, spin: jitter(n).spin };
-      letGo(card.x, home.x, to.x, speed.x, GLIDE);
-      letGo(card.y, home.y, to.y, speed.y, GLIDE);
+      comeToRest(card.x, home.x, to.x, speed.x, GLIDE, 0.12);
+      comeToRest(card.y, home.y, to.y, speed.y, GLIDE, 0.12);
       if (by === "drag") {
-        letGo(card.drag.x, at.x, 0, 0, GLIDE);
-        letGo(card.drag.y, at.y, 0, 0, GLIDE);
+        comeToRest(card.drag.x, at.x, 0, 0, GLIDE, 0.12);
+        comeToRest(card.drag.y, at.y, 0, 0, GLIDE, 0.12);
       }
-      letGo(card.spin, home.spin, to.spin, clamp((hand?.velocity.x ?? 0) * 0.05, -120, 120), { stiffness: 60, damping: 16 });
+      comeToRest(card.spin, home.spin, to.spin, clamp((hand?.velocity.x ?? 0) * 0.05, -120, 120), { stiffness: 60, damping: 16 }, 0.02);
       const board = cardWide() * BOARD;
       card.rests.timing(Math.max(0, n * board - 0.5), { duration: 260 });
       Animated.sequence([
@@ -2271,7 +2666,7 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     const lying = picked();
     if (lying >= 0) {
       const old = cards[lying];
-      const to = homes[lying];
+      const to = landing(lying);
       picked.set(-1);
       still(lying);
       old.turn.x.spring(0, HAND);
@@ -2291,15 +2686,12 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     picked.set(i);
     orders.update((all) => all.map((z, n) => (n === i ? 60 : z)));
     const time = reduceMotion() ? 1 : 460;
-    homes[i] = homes[i] ?? landing(i, { x: 1, y: 0 });
     card.x.timing(stackAt().x, { duration: time, easing: SLOW });
     card.y.timing(stackAt().y, { duration: time, easing: SLOW });
     card.spin.timing(0, { duration: time, easing: SLOW });
     card.lift.timing(cardWide() * 0.16, { duration: time, easing: SLOW });
     card.rests.timing(cardWide() * 0.12, { duration: time });
   };
-  /** Where each taken card came to lie. */
-  let homes: (Spot & { spin: number })[] = [];
 
   /** Turns over the card in the hand. */
   const turnOver = async () => {
@@ -2332,14 +2724,17 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
     pack.set((pack() + 1) % props.packs.length);
     taken.set(0);
     made.set(0);
+    edged.set(0);
     cased.set(false);
     picked.set(-1);
-    homes = [];
+    ways = [];
     turned = 0;
     backs.set(Array(COUNT).fill(false));
     orders.set([14, 13, 12, 11, 10]);
     frontOver.set(true);
     stripOver.set(true);
+    packGone.set(false);
+    stripGone.set(false);
     lay();
     dim.set(0);
     zoom.timing(1, { duration: calm ? 1 : 420, easing: SLOW });
@@ -2406,7 +2801,7 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
 
   // Each hint is there until its step has been done once, by hand or by key,
   // and steps aside while a card is held over it.
-  const HINTS = { sealed: "Tear across the top", cards: "Drag the top card away", last: "Drag to turn it, tap for its case" };
+  const HINTS = { sealed: "Tear across the top", cards: "Drag the top card away", last: "Drag to tilt it. Tap to put it in a case." };
   const hint = signal<keyof typeof HINTS | "">("");
   const hintShown = createAnimatedValue(0);
   effect(() => {
@@ -2422,30 +2817,43 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
   /** Under the pack or the stack; over the last card in a narrow window, where the others lie below it. */
   const hintTop = () => {
     const middle = h() / 2;
-    if (hint() === "sealed") return Math.min(middle + sealedAt().y + packTall() / 2 + 18, h() - 34);
+    if (hint() === "sealed") return Math.min(middle + sealedAt().y + packTall() / 2 + 27, h() - 26);
     if (hint() !== "last") return middle + stackAt().y + cardTall() / 2 + 20;
     const half = (cardTall() * closest()) / 2;
-    return narrow() ? middle - half - 44 : Math.min(middle + half + 16, h() - 34);
+    return narrow() ? middle - half - 44 : Math.min(middle + half + 36, h() - 26);
   };
+
+  /** Its middle: that of the stage, or on a small phone's side as far left of it as the buttons beside it need. */
+  const hintMiddle = () => (hint() === "last" && low() && !narrow() ? Math.min(w() / 2, w() - 385) : w() / 2);
 
   const playerOf = (i: number) => props.players[props.packs[pack()].order[i]];
 
   // ---- What each card shows ----
 
   const near = (i: number) => i >= HIT - 1;
+  /** Which of these two follow the camera themselves. The fourth card, once it lies, is scaled with the mat: it need not be drawn for each step of the camera. */
+  const follows = (i: number) => i === HIT || (near(i) && taken() <= i);
   /** Drawn this large; the last two grow with the camera, the others are scaled with the mat. */
   const drawn = (i: number) => (near(i) ? Math.round(cardWide() * closest()) : cardWide());
+  /** What a card is drawn in: room for its shadow, and for the last one's pictures and its case, but no more than is seen: empty pixels take time as well. */
   const boxOf = (i: number): Size => {
     const wide = drawn(i);
-    return { width: Math.round(wide * 2.1), height: Math.round(i === HIT ? Math.max(wide * 2.03, h() + 60) : wide * 2.03) };
+    if (i !== HIT) return { width: Math.round(wide * 1.7), height: Math.round(wide * 1.85) };
+    return {
+      width: Math.round(Math.max(wide * 1.46, Math.min(wide * 2.1, w() + 72))),
+      height: Math.round(Math.max(wide * 2.47, h() + 2 * stackAt().y + 40)),
+    };
   };
   const lookOf = (i: number): CardLook => {
     const card = cards[i];
-    const pulled = card.pull.x.mul(card.corner).mul(-0.55).add(card.pull.y.mul(-0.835)).div(near(i) ? zoom.mul(cardWide()) : cardWide());
+    // How large the camera shows it, and where from the middle of the stage.
+    const scale = follows(i) ? zoom : near(i) ? closest() : 1;
+    const at = (axis: "x" | "y") => (follows(i) ? seen(card[axis], axis) : near(i) ? card[axis].sub(stackAt()[axis]).mul(closest()) : card[axis]).add(card.drag[axis]);
+    const pulled = card.pull.x.mul(card.corner).mul(-0.55).add(card.pull.y.mul(-0.835)).div(typeof scale === "number" ? scale * cardWide() : scale.mul(cardWide()));
     const half = i === HIT ? halfTurn() : cardWide() * 1.3;
     return {
-      x: near(i) ? seen(card.x, "x").add(card.drag.x) : card.x.add(card.drag.x),
-      y: near(i) ? seen(card.y, "y").add(card.drag.y) : card.y.add(card.drag.y),
+      x: at("x"),
+      y: at("y"),
       spin: card.spin.add(card.drag.x.mul(card.grip)).mul(Math.PI / 180),
       lift: card.lift,
       rests: card.rests,
@@ -2463,7 +2871,7 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
       bend: pulled.interpolate({ inputRange: PULLS, outputRange: BENDS }).add(card.nip),
       corner: card.corner,
       cased: card.cased,
-      size: near(i) ? zoom.mul(cardWide()) : cardWide(),
+      size: typeof scale === "number" ? scale * cardWide() : scale.mul(cardWide()),
     };
   };
 
@@ -2501,6 +2909,9 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
           camera={camera}
           frontOver={frontOver()}
           stripOver={stripOver()}
+          packGone={packGone()}
+          stripGone={stripGone()}
+          cardsLaid={laid() > 0}
         />
 
         <View
@@ -2560,24 +2971,28 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
                   zIndex: orders()[i],
                   ...centered(boxOf(i)),
                   transform: [
-                    { translateX: (near(i) ? seen(c.x, "x").add(c.drag.x) : seen(c.x.add(c.drag.x), "x")).add(haul.x) },
-                    { translateY: (near(i) ? seen(c.y, "y").add(c.drag.y) : seen(c.y.add(c.drag.y), "y")).add(haul.y) },
-                    { scale: near(i) ? 1 : zoom },
+                    { translateX: (near(i) ? seen(c.x, "x").add(c.drag.x) : seen(c.x.add(c.drag.x), "x")).add(haul.x).add(pushed.x) },
+                    { translateY: (near(i) ? seen(c.y, "y").add(c.drag.y) : seen(c.y.add(c.drag.y), "y")).add(haul.y).add(pushed.y) },
+                    { scale: follows(i) ? 1 : near(i) ? zoom.div(closest()) : zoom },
                   ],
                 }}
               >
-                <Card
-                  player={playerOf(i)}
-                  serial={props.packs[pack()].serial}
-                  back={backs()[i]}
-                  box={boxOf(i)}
-                  part={made() > i ? "all" : made() > 0 ? "edge" : "speck"}
-                  wide={drawn(i)}
-                  packed={cardWide()}
-                  stage={stage()}
-                  seed={i * 7 + 3}
-                  look={lookOf(i)}
-                />
+                <If when={laid() > i}>
+                  <Card
+                    player={playerOf(i)}
+                    serial={props.packs[pack()].serial}
+                    back={backs()[i]}
+                    box={boxOf(i)}
+                    part={made() > i ? "all" : edged() > i ? "edge" : "speck"}
+                    wide={drawn(i)}
+                    packed={cardWide()}
+                    stage={stage()}
+                    seed={i * 7 + 3}
+                    look={lookOf(i)}
+                    // The first while the pack is sealed, the others once the stack lies still.
+                    again={i === 0 || step() === "last" ? 500 : 2100}
+                  />
+                </If>
                 <View
                   style={{
                     pointerEvents: "box-none",
@@ -2586,7 +3001,7 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
                     top: boxOf(i).height / 2 - drawn(i) * 0.7,
                     width: drawn(i),
                     height: drawn(i) * 1.4,
-                    transform: [{ rotate: c.spin }, { scale: near(i) ? zoom.div(closest()) : 1 }],
+                    transform: [{ rotate: c.spin }, { scale: follows(i) ? zoom.div(closest()) : 1 }],
                   }}
                 >
                   {/* On top of the stack: dragged off, or a corner lifted. */}
@@ -2598,10 +3013,7 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
                       onHold={(on) => (on || taken() === i) && raise(i, on)}
                       onLift={(on) => held.set(on)}
                       onPress={() => take()}
-                      onThrow={(hand, to) => {
-                        homes[i] = landing(i, to);
-                        take(hand, to);
-                      }}
+                      onThrow={(hand, to) => take(hand, to)}
                       onRolledOff={(hand, way) => take(hand, way, "pull")}
                     />
                   )}
@@ -2636,7 +3048,7 @@ function PackOpening(props: { players: Player[]; packs: PackOf[] }) {
           pointerEvents: "none",
           position: "absolute",
           left: 20,
-          right: 20,
+          right: w() + 20 - 2 * hintMiddle(),
           top: hintTop(),
           fontSize: 15,
           lineHeight: 20,
