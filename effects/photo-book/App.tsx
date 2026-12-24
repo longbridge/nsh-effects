@@ -551,7 +551,7 @@ const PAPER = "#e8e7e4";
 const PRINT = "#26272a";
 const SOFT = "#5a5c61";
 const CLOTH = "#7c2a24";
-const LINING = "#4d5f7a";
+const LINING = "#6b241f";
 
 type Sheet =
   | { kind: "end" }
