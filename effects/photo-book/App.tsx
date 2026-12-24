@@ -7,6 +7,7 @@ import {
   createAnimatedValue,
   Easing,
   effect,
+  Image,
   keymap,
   mount,
   reduceMotion,
@@ -144,27 +145,28 @@ fn shade(uv: vec2f) -> vec4f {
     return vec4f(printed(s, p.y, left) * gutter(s) + grained(uv), 1.0);
   }
 
-  // What it takes from the pages below: rays towards a wide lamp up on the left.
+  // What it takes from the pages below: rays towards a wide lamp up on the left. The room is bright, so that
+  // paper high above the page takes little: the shadow is deep beside the leaf and thins out soon.
   var dark = 0.0;
   let below = row(t, clamp((p.y - 14.0) / size.y, 0.0, 1.0));
   // A little noise hides the steps between the rays.
   let grain = fract(52.9829189 * fract(dot(floor(uv * nsh.size * nsh.scale), vec2f(0.06711056, 0.00583715))));
   for (var i = 0; i < 14; i++) {
-    let lean = -2.0 + (f32(i) + grain) * 0.2;
+    let lean = -1.6 + (f32(i) + grain) * 0.15;
     let hits = meet(vec2f(p.x, 0.0), vec2f(lean, 1.0), below);
     var on = 0.0;
     for (var j = 0; j < 2; j++) {
       let h = hits[j];
-      let soft = 2.0 + h.up * 0.30;
-      let y = p.y - h.up * 0.34;
+      let soft = 2.0 + h.up * 0.36;
+      let y = p.y - h.up * 0.20;
       on = max(
         on,
         step(0.0, h.up) * smoothstep(0.0, 4.0 + size.x * 0.05, h.edge) * smoothstep(-2.0, 2.0, h.s)
           * (1.0 - smoothstep(size.x - soft, size.x + soft, h.s)) * smoothstep(-soft, soft, y)
-          * (1.0 - smoothstep(size.y - soft, size.y + soft, y)),
+          * (1.0 - smoothstep(size.y - soft, size.y + soft, y)) * exp(-h.up / (size.x * 0.40)),
       );
     }
-    dark += on * exp(-pow((lean + 0.78) / 0.80, 2.0)) * 0.143;
+    dark += on * exp(-pow((lean + 0.42) / 0.52, 2.0)) * 0.165;
   }
   dark *= 0.62 * smoothstep(0.0, 0.05, t) * smoothstep(0.0, 0.05, 1.0 - t);
   let rim = min(min(uv.x, 1.0 - uv.x) * nsh.size.x, min(uv.y, 1.0 - uv.y) * nsh.size.y);
@@ -192,9 +194,9 @@ fn shade(uv: vec2f) -> vec4f {
 
 /** The shade beside the spine on a page that lies flat, the same as the leaf's. */
 const SHADE = /* wgsl */ `
-struct Uniforms { left: f32 }
+struct Uniforms { left: f32, page: f32 }
 fn shade(uv: vec2f) -> vec4f {
-  let x = select(uv.x, 1.0 - uv.x, uniforms.left > 0.5);
+  let x = select(uv.x, 1.0 - uv.x, uniforms.left > 0.5) * nsh.size.x / uniforms.page;
   let dark = 0.30 * exp(-x / 0.035) + 0.13 * exp(-x / 0.16);
   // Noise of less than one step of colour either way: a ramp this slow would show its steps as bands.
   let dot_at = floor(uv * nsh.size * nsh.scale);
@@ -299,14 +301,12 @@ function createBook(count: () => number, single: () => boolean, paper: () => Pap
     }
     return it;
   };
-  /** The leaves in the air and those that may be next. */
+  /** The leaves in the air and the two that may be next: each holds a picture of its pages, so no more than these. */
   const mounted = computed(() => {
     const here = at();
     const next = [
       [here, here + 1],
       [here - 1, here],
-      [here + 1, here + 2],
-      [here - 2, here - 1],
     ]
       .filter(([low, high]) => low >= 0 && high < count())
       .map(([low, high]) => leaf(low, high));
@@ -325,7 +325,8 @@ function createBook(count: () => number, single: () => boolean, paper: () => Pap
     const mine = ++it.run;
     later(130, () => it.run === mine && it.over.set(true));
     // The last hair of the way takes a spring as long again; the page is flat to the eye by now.
-    later(640, () => it.run === mine && land(it));
+    // With one page at a time it has left the screen sooner.
+    later(single() && side ? 460 : 640, () => it.run === mine && land(it));
     const { finished } = still
       ? await it.turn.timing(side, { duration: 180, easing: Easing.out(Easing.quad) })
       : await it.turn.spring(side, { ...FALL, velocity: speed });
@@ -449,417 +450,170 @@ function createBook(count: () => number, single: () => boolean, paper: () => Pap
 }
 type Book = ReturnType<typeof createBook>;
 
-// ---- The pictures -------------------------------------------------------------------
+// ---- The photographs ----------------------------------------------------------------
 
-/** Draws a picture into a box of this size. */
-type Scene = (cx: CanvasRenderingContext2D, w: number, h: number) => void;
+/**
+ * Each photograph with its short name, what is on it and its quiet colour, shown until it is there and if it never comes.
+ * They lie on the page's own site: a shader can draw no others.
+ */
+const PHOTOS = {
+  gable: {
+    title: "The yellow house",
+    alt: "A yellow wooden house by the water, a snowy peak behind it",
+    color: "#97acb0",
+    src: "/effects/photos/village-gable.webp",
+    small: "/effects/photos/village-gable-small.webp",
+  },
+  red: {
+    title: "Our cabin",
+    alt: "Red cabins on stilts above grey water, snow and grass on their roofs",
+    color: "#b4acb0",
+    src: "/effects/photos/village-red.webp",
+    small: "/effects/photos/village-red-small.webp",
+  },
+  dawn: {
+    title: "The bay at dawn",
+    alt: "Red cabins on a snowy shore under a steep rock, the sky pink at its edge",
+    color: "#8f9ab6",
+    src: "/effects/photos/village-dawn.webp",
+    small: "/effects/photos/village-dawn-small.webp",
+  },
+  snowfield: {
+    title: "The boat",
+    alt: "A fishing boat pulled up beside a red shed, between a field of snow and the sea",
+    color: "#d9e3f0",
+    src: "/effects/photos/village-snowfield.webp",
+    small: "/effects/photos/village-snowfield-small.webp",
+  },
+  rail: {
+    title: "Before the snow",
+    alt: "Dark water and red huts seen along a wooden railing, the first flakes in the air",
+    color: "#464852",
+    src: "/effects/photos/village-rail.webp",
+    small: "/effects/photos/village-rail-small.webp",
+  },
+  harbour: {
+    title: "The harbour",
+    alt: "A still harbour below snowy mountains, lit houses along the quay",
+    color: "#778e97",
+    src: "/effects/photos/village-harbour.webp",
+    small: "/effects/photos/village-harbour-small.webp",
+  },
+  window: {
+    title: "The window",
+    alt: "A white window in a red wall under a snowy roof",
+    color: "#866a6a",
+    src: "/effects/photos/village-window.webp",
+    small: "/effects/photos/village-window-small.webp",
+  },
+  reflection: {
+    title: "The water",
+    alt: "A yellow house upside down in dark water",
+    color: "#505d62",
+    src: "/effects/photos/village-reflection.webp",
+    small: "/effects/photos/village-reflection-small.webp",
+  },
+  surf: {
+    title: "Surf",
+    alt: "White surf around dark rocks, seen from above",
+    color: "#374049",
+    src: "/effects/photos/village-surf.webp",
+    small: "/effects/photos/village-surf-small.webp",
+  },
+  lights: {
+    title: "The lights",
+    alt: "Fishing boats at the quay, the lights of the houses in the water",
+    color: "#8b8c82",
+    src: "/effects/photos/village-lights.webp",
+    small: "/effects/photos/village-lights-small.webp",
+  },
+};
+type PhotoName = keyof typeof PHOTOS;
 
-/** The same random numbers every time, so a picture is the same wherever it is drawn. */
-function dice(seed: number) {
-  let s = seed;
-  return () => {
-    s = (s * 16807) % 2147483647;
-    return s / 2147483647;
-  };
-}
-function wash(cx: CanvasRenderingContext2D, w: number, h: number, stops: [number, string][], from = 0, to = 1) {
-  const g = cx.createLinearGradient(0, from * h, 0, to * h);
-  for (const [at, color] of stops) g.addColorStop(at, color);
-  cx.fillStyle = g;
-  cx.fillRect(-1, from * h, w + 2, (to - from) * h + 1);
-}
-function glow(cx: CanvasRenderingContext2D, x: number, y: number, r: number, color: string, share = 1) {
-  const g = cx.createRadialGradient(x, y, 0, x, y, r);
-  g.addColorStop(0, color);
-  g.addColorStop(
-    0.4,
-    `${color.slice(0, 7)}${Math.round(parseInt(color.slice(7) || "ff", 16) * 0.38 * share)
-      .toString(16)
-      .padStart(2, "0")}`,
+/** A photograph that fills its box; `half` shows one half of it, on either page of a spread. */
+function Photo(props: { name: PhotoName; width: number; height: number; load: boolean; small?: boolean; half?: "left" | "right" }) {
+  const wide = () => props.width * (props.half ? 2 : 1);
+  return (
+    <View style={{ width: props.width, height: props.height, overflow: "hidden", backgroundColor: PHOTOS[props.name].color }}>
+      {props.load && (
+        <Image
+          src={props.small ? PHOTOS[props.name].small : PHOTOS[props.name].src}
+          style={{ objectFit: "cover", position: "absolute", top: 0, left: props.half === "right" ? -props.width : 0, width: wide(), height: props.height }}
+        />
+      )}
+    </View>
   );
-  g.addColorStop(1, `${color.slice(0, 7)}00`);
-  cx.fillStyle = g;
-  cx.fillRect(x - r, y - r, r * 2, r * 2);
 }
-/** A line of hills: midpoints pushed up and down by less and less. */
-function ridge(
-  cx: CanvasRenderingContext2D,
-  w: number,
-  h: number,
-  seed: number,
-  base: number,
-  tall: number,
-  rough: number,
-  top: string,
-  foot = top,
-) {
-  const roll = dice(seed);
-  let line = [roll() - 0.5, roll() - 0.3, roll() - 0.5];
-  let push = 0.6;
-  for (let step = 0; step < 6; step++) {
-    line = line.flatMap((y, i) => (i === line.length - 1 ? [y] : [y, (y + line[i + 1]) / 2 + (roll() - 0.5) * push]));
-    push *= rough;
-  }
-  const g = cx.createLinearGradient(0, (base - tall) * h, 0, (base + tall * 0.9) * h);
-  g.addColorStop(0, top);
-  g.addColorStop(1, foot);
-  cx.fillStyle = g;
-  cx.beginPath();
-  cx.moveTo(-2, h + 2);
-  line.forEach((y, i) => cx.lineTo((i / (line.length - 1)) * (w + 4) - 2, (base - y * tall) * h));
-  cx.lineTo(w + 2, h + 2);
-  cx.closePath();
-  cx.fill();
-}
-function fir(cx: CanvasRenderingContext2D, x: number, foot: number, tall: number, color: string, seed: number) {
-  const roll = dice(seed);
-  cx.fillStyle = color;
-  cx.beginPath();
-  cx.moveTo(x, foot - tall);
-  const rows = 13;
-  const half = (i: number) => tall * 0.19 * Math.pow(i / rows, 0.85);
-  for (let i = 1; i <= rows; i++) {
-    const y = foot - tall * (1 - i / rows) * 0.97;
-    cx.lineTo(x + half(i) * (0.75 + roll() * 0.5), y);
-    cx.lineTo(x + half(i) * 0.42, y - tall * 0.018);
-  }
-  for (let i = rows; i >= 1; i--) {
-    const y = foot - tall * (1 - i / rows) * 0.97;
-    cx.lineTo(x - half(i) * 0.42, y - tall * 0.018);
-    cx.lineTo(x - half(i) * (0.75 + roll() * 0.5), y);
-  }
-  cx.closePath();
-  cx.fill();
-}
-
-const SCENES = {
-  ridges: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#8fa3b4"], [0.35, "#d6c9bd"], [0.6, "#f0d8bd"], [1, "#e9cfb4"]]);
-    glow(cx, w * 0.68, h * 0.38, w * 0.55, "#fff0d2cc");
-    const tones = ["#b9b7bb", "#a0a5af", "#838d9b", "#647283", "#475667", "#2c3a49"];
-    tones.forEach((tone, i) => {
-      ridge(cx, w, h, 71 + i * 37, 0.44 + i * 0.095, 0.10 + i * 0.012, 0.52, tone, i < 5 ? "#d9cbbd" : "#202b37");
-    });
-    wash(cx, w, h, [[0, "#1a243000"], [1, "#1a2430b0"]], 0.8);
-  },
-  sea: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#5f7486"], [0.5, "#a9b0b3"], [0.85, "#e4cdb0"], [1, "#efd3ac"]], 0, 0.52);
-    glow(cx, w * 0.42, h * 0.50, w * 0.5, "#fff2d6e0");
-    const roll = dice(9);
-    for (let i = 0; i < 12; i++) {
-      cx.fillStyle = i % 3 ? "#7b8894" : "#f3dfc4";
-      cx.globalAlpha = 0.10 + roll() * 0.12;
-      cx.beginPath();
-      cx.ellipse(roll() * w, h * (0.10 + roll() * 0.32), w * (0.14 + roll() * 0.3), h * (0.006 + roll() * 0.012), 0, 0, 7);
-      cx.fill();
-    }
-    cx.globalAlpha = 1;
-    wash(cx, w, h, [[0, "#8b9698"], [0.12, "#5c717c"], [0.55, "#34495a"], [1, "#1d2d3b"]], 0.52, 1);
-    for (let i = 0; i < 260; i++) {
-      const near = Math.pow(roll(), 1.6);
-      const y = 0.523 + near * 0.47;
-      const spread = 0.05 + near * 0.42;
-      const x = 0.42 + (roll() + roll() - 1) * spread;
-      cx.globalAlpha = 0.18 + roll() * 0.5 * (1 - near * 0.7);
-      cx.fillStyle = "#fbe6c6";
-      cx.beginPath();
-      cx.ellipse(x * w, y * h, w * (0.004 + near * 0.040) * (0.4 + roll()), h * (0.0008 + near * 0.0034), 0, 0, 7);
-      cx.fill();
-    }
-    cx.globalAlpha = 1;
-  },
-  forest: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#c3ccc9"], [0.6, "#dfe1d8"], [1, "#a9b3a8"]]);
-    glow(cx, w * 0.36, h * 0.28, w * 0.7, "#fffbeac0");
-    const roll = dice(31);
-    const rows = ["#b3bfbb", "#96a6a1", "#748882", "#4d635d", "#29403a"];
-    rows.forEach((tone, i) => {
-      const count = 11 - i * 1.6;
-      for (let k = 0; k < count; k++) {
-        const x = ((k + roll() * 0.9) / count) * 1.1 - 0.05;
-        if (i > 2 && x > 0.28 && x < 0.62) continue;
-        fir(cx, x * w, h * (0.70 + i * 0.075), h * (0.28 + i * 0.105) * (0.75 + roll() * 0.4), tone, 100 + i * 20 + k);
-      }
-      wash(cx, w, h, [[0, "#dfe3dc00"], [1, i < 4 ? "#dfe3dc8c" : "#dfe3dc00"]], 0.42 + i * 0.07, 0.74 + i * 0.075);
-    });
-    wash(cx, w, h, [[0, "#1f332e00"], [0.5, "#1f332ecc"], [1, "#182824"]], 0.86, 1);
-  },
-  stars: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#0c1326"], [0.5, "#1c2b49"], [0.82, "#4a5470"], [1, "#8d7a78"]]);
-    const roll = dice(77);
-    cx.save();
-    cx.translate(w * 0.5, h * 0.36);
-    cx.rotate(-0.95);
-    for (let i = 0; i < 34; i++)
-      glow(cx, (roll() - 0.5) * h * 1.5, (roll() + roll() - 1) * w * 0.11, w * (0.08 + roll() * 0.17), i % 4 ? "#9fb0d81c" : "#e2b9a426");
-    for (let i = 0; i < 420; i++) {
-      cx.globalAlpha = 0.2 + roll() * 0.5;
-      cx.fillStyle = "#e9edfa";
-      cx.beginPath();
-      cx.arc((roll() - 0.5) * h * 1.6, (roll() + roll() + roll() - 1.5) * w * 0.17, w * (0.0007 + roll() * 0.0011), 0, 7);
-      cx.fill();
-    }
-    cx.restore();
-    for (let i = 0; i < 260; i++) {
-      const big = Math.pow(roll(), 9);
-      cx.globalAlpha = 0.35 + roll() * 0.6;
-      cx.fillStyle = roll() < 0.2 ? "#ffd9b8" : "#f2f5ff";
-      cx.beginPath();
-      cx.arc(roll() * w, roll() * h * 0.82, w * (0.0010 + big * 0.0034), 0, 7);
-      cx.fill();
-    }
-    cx.globalAlpha = 1;
-    ridge(cx, w, h, 420, 0.84, 0.10, 0.55, "#2a3147", "#3b3f52");
-    ridge(cx, w, h, 87, 0.93, 0.09, 0.5, "#0d121d");
-    glow(cx, w * 0.31, h * 0.945, w * 0.09, "#ffb762c0");
-    cx.fillStyle = "#ffdc9a";
-    cx.beginPath();
-    cx.moveTo(w * 0.275, h * 0.957);
-    cx.lineTo(w * 0.31, h * 0.924);
-    cx.lineTo(w * 0.345, h * 0.957);
-    cx.fill();
-  },
-  lake: (cx, w, h) => {
-    const upper = () => {
-      wash(cx, w, h, [[0, "#6f8ba3"], [0.6, "#b9c7cf"], [1, "#e6dccf"]], 0, 0.5);
-      ridge(cx, w, h, 1204, 0.36, 0.20, 0.60, "#8898a8", "#b3bcc2");
-      ridge(cx, w, h, 553, 0.43, 0.12, 0.55, "#55687a", "#7d8c96");
-      const roll = dice(5);
-      for (let i = 0; i < 46; i++) fir(cx, w * roll(), h * 0.502, h * (0.03 + roll() * 0.055), i % 2 ? "#2b3f43" : "#22343a", i + 8);
-    };
-    cx.save();
-    cx.beginPath();
-    cx.rect(0, 0, w, h * 0.5);
-    cx.clip();
-    upper();
-    cx.restore();
-    cx.save();
-    cx.beginPath();
-    cx.rect(0, h * 0.5, w, h * 0.5);
-    cx.clip();
-    cx.translate(0, h);
-    cx.scale(1, -1);
-    upper();
-    cx.restore();
-    wash(cx, w, h, [[0, "#22384a40"], [0.4, "#1c324480"], [1, "#0f2130e6"]], 0.5, 1);
-    const roll = dice(63);
-    for (let i = 0; i < 90; i++) {
-      const near = Math.pow(roll(), 1.4);
-      cx.globalAlpha = 0.05 + roll() * 0.13;
-      cx.fillStyle = "#e8eef0";
-      cx.fillRect(w * (roll() * 1.2 - 0.2), h * (0.505 + near * 0.49), w * (0.05 + near * 0.35), h * (0.0006 + near * 0.0022));
-    }
-    cx.globalAlpha = 1;
-  },
-  harbour: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#101725"], [0.55, "#1e2738"], [1, "#0c111c"]]);
-    const roll = dice(214);
-    const hues = ["#ffb45e", "#ff8a4c", "#ffd9a0", "#7fb4d8", "#e8604f", "#fff0d4"];
-    for (let i = 0; i < 64; i++) {
-      const far = roll();
-      const r = w * (0.018 + far * 0.058);
-      const x = roll() * w;
-      const y = h * (0.44 + (roll() + roll() - 1) * 0.22);
-      const hue = hues[Math.floor(roll() * hues.length)];
-      cx.globalAlpha = 0.16 + roll() * 0.42;
-      cx.fillStyle = hue;
-      cx.beginPath();
-      cx.arc(x, y, r, 0, 7);
-      cx.fill();
-      cx.globalAlpha *= 0.7;
-      cx.lineWidth = r * 0.09;
-      cx.strokeStyle = "#fff4e0";
-      cx.beginPath();
-      cx.arc(x, y, r * 0.95, 0, 7);
-      cx.stroke();
-      cx.globalAlpha *= 0.42;
-      cx.fillRect(x - r * 0.6, h * 0.72, r * 1.2, h * (0.10 + roll() * 0.16));
-    }
-    cx.globalAlpha = 1;
-    wash(cx, w, h, [[0, "#0c111c00"], [1, "#0a0e17f0"]], 0.70, 1);
-    cx.fillStyle = "#0b101b";
-    cx.fillRect(0, h * 0.695, w, h * 0.027);
-  },
-  moon: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#26374f"], [0.5, "#5b6f8b"], [0.78, "#a99fac"], [1, "#d3b8b0"]], 0, 0.72);
-    glow(cx, w * 0.63, h * 0.25, w * 0.34, "#f6ead488");
-    cx.fillStyle = "#fbf3e2";
-    cx.beginPath();
-    cx.arc(w * 0.63, h * 0.25, w * 0.047, 0, 7);
-    cx.fill();
-    ridge(cx, w, h, 3011, 0.60, 0.17, 0.62, "#c9d0dd", "#8f9bb0");
-    ridge(cx, w, h, 1893, 0.72, 0.10, 0.5, "#8c9ab2", "#a9b4c6");
-    ridge(cx, w, h, 640, 0.84, 0.07, 0.42, "#c3ccda", "#6f7f99");
-    const roll = dice(8);
-    for (let i = 0; i < 9; i++) fir(cx, w * (0.04 + roll() * 0.3), h * (0.9 + roll() * 0.05), h * (0.08 + roll() * 0.1), "#2b3648", i + 50);
-    wash(
-      cx,
-      w,
-      h,
-      [
-        [0, "#dfe5ee00"],
-        [1, "#eef1f5a0"],
-      ],
-      0.86,
-      1,
-    );
-  },
-  grass: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#7a7466"], [0.35, "#c69a63"], [0.55, "#f0c583"], [0.75, "#8a6a3e"], [1, "#2c2416"]]);
-    glow(cx, w * 0.62, h * 0.40, w * 0.62, "#fff0c4e8");
-    const roll = dice(401);
-    for (let i = 0; i < 26; i++)
-      glow(cx, roll() * w, h * (0.42 + roll() * 0.45), w * (0.03 + roll() * 0.07), i % 3 ? "#ffdf9c50" : "#fff3d070");
-    for (let i = 0; i < 150; i++) {
-      const near = i / 150;
-      const x = (roll() * 1.2 - 0.1) * w;
-      const tall = h * (0.22 + roll() * 0.40) * (0.6 + near * 0.5);
-      const lean = (roll() - 0.35) * w * 0.22;
-      cx.strokeStyle = near < 0.5 ? "#b98a4a" : near < 0.8 ? "#6d4f27" : "#2a1f10";
-      cx.globalAlpha = 0.35 + near * 0.6;
-      cx.lineWidth = w * (0.002 + near * 0.0035);
-      cx.beginPath();
-      cx.moveTo(x, h * 1.02);
-      cx.quadraticCurveTo(x, h - tall * 0.6, x + lean, h * 1.02 - tall);
-      cx.stroke();
-      if (roll() < 0.45) {
-        cx.lineWidth *= 3.2;
-        cx.lineCap = "round";
-        cx.beginPath();
-        cx.moveTo(x + lean * 0.86, h * 1.02 - tall * 0.95);
-        cx.lineTo(x + lean * 1.08, h * 1.02 - tall * 1.05);
-        cx.stroke();
-      }
-    }
-    cx.globalAlpha = 1;
-  },
-  surf: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#1d4a55"], [0.35, "#35717a"], [0.52, "#8fb3ae"], [0.62, "#c8b795"], [1, "#b79b74"]]);
-    const roll = dice(88);
-    const edge = (at: number, seed: number) => {
-      const r = dice(seed);
-      const a = [r() * 6, r() * 6, r() * 6];
-      return (x: number) => at + Math.sin(x * 4 + a[0]) * 0.022 + Math.sin(x * 9 + a[1]) * 0.010 + Math.sin(x * 23 + a[2]) * 0.004;
-    };
-    const band = (from: (x: number) => number, to: (x: number) => number, color: string, alpha: number) => {
-      cx.globalAlpha = alpha;
-      cx.fillStyle = color;
-      cx.beginPath();
-      for (let i = 0; i <= 60; i++) cx.lineTo((i / 60) * w, from(i / 60) * h);
-      for (let i = 60; i >= 0; i--) cx.lineTo((i / 60) * w, to(i / 60) * h);
-      cx.fill();
-    };
-    band(edge(0.60, 3), edge(0.72, 4), "#8a7352", 0.55);
-    band(edge(0.40, 5), edge(0.63, 3), "#a9c9c2", 0.5);
-    for (const [at, thick, seed] of [[0.16, 0.012, 12], [0.30, 0.03, 15], [0.45, 0.022, 21], [0.615, 0.02, 3]]) {
-      const line = edge(at, seed);
-      band(line, (x) => line(x) + thick * (0.6 + 0.4 * Math.sin(x * 31 + seed)), "#f4f6f1", 0.92);
-      for (let i = 0; i < 190; i++) {
-        const x = roll();
-        const off = Math.pow(roll(), 2) * thick * 4.4;
-        cx.globalAlpha = 0.25 + roll() * 0.5;
-        cx.fillStyle = "#f4f6f1";
-        cx.beginPath();
-        cx.ellipse(x * w, (line(x) - off) * h, w * (0.003 + roll() * 0.010), h * (0.001 + roll() * 0.003), 0, 0, 7);
-        cx.fill();
-      }
-    }
-    for (let i = 0; i < 240; i++) {
-      cx.globalAlpha = 0.10 + roll() * 0.12;
-      cx.fillStyle = roll() < 0.5 ? "#7d6547" : "#e4d2b0";
-      cx.fillRect(roll() * w, h * (0.72 + roll() * 0.28), w * 0.003, w * 0.002);
-    }
-    cx.globalAlpha = 1;
-  },
-  road: (cx, w, h) => {
-    wash(cx, w, h, [[0, "#8a98a5"], [0.7, "#d5d3cd"], [1, "#e7ddcf"]], 0, 0.56);
-    ridge(cx, w, h, 991, 0.52, 0.12, 0.55, "#98a4ae", "#bcc2c4");
-    ridge(cx, w, h, 217, 0.565, 0.04, 0.5, "#76806f", "#8c9079");
-    wash(cx, w, h, [[0, "#9a9670"], [0.4, "#7c7a50"], [1, "#4a4a30"]], 0.565, 1);
-    const roll = dice(19);
-    for (let i = 0; i < 420; i++) {
-      const near = Math.pow(roll(), 1.5);
-      cx.globalAlpha = 0.14 + roll() * 0.25;
-      cx.strokeStyle = roll() < 0.5 ? "#c4b880" : "#3b3d26";
-      cx.lineWidth = w * (0.001 + near * 0.002);
-      const x = roll() * w;
-      const y = h * (0.58 + near * 0.44);
-      cx.beginPath();
-      cx.moveTo(x, y);
-      cx.lineTo(x + (roll() - 0.4) * w * 0.012, y - h * (0.004 + near * 0.034));
-      cx.stroke();
-    }
-    cx.globalAlpha = 1;
-    const track = (off: number, wide: number, color: string) => {
-      cx.fillStyle = color;
-      cx.beginPath();
-      const at = (t: number) => 0.52 + Math.sin(t * 3.4) * 0.10 * (1 - t) + off * Math.pow(t, 1.7);
-      for (let i = 0; i <= 40; i++) cx.lineTo((at(i / 40) - wide * Math.pow(i / 40, 1.7)) * w, (0.572 + 0.44 * Math.pow(i / 40, 1.6)) * h);
-      for (let i = 40; i >= 0; i--) cx.lineTo((at(i / 40) + wide * Math.pow(i / 40, 1.7)) * w, (0.572 + 0.44 * Math.pow(i / 40, 1.6)) * h);
-      cx.fill();
-    };
-    track(0, 0.30, "#a89a7c");
-    track(-0.17, 0.065, "#c4b596");
-    track(0.17, 0.065, "#c4b596");
-    wash(cx, w, h, [[0, "#2b2a1c00"], [1, "#2b2a1c90"]], 0.7, 1);
-  },
-} satisfies Record<string, Scene>;
-type SceneName = keyof typeof SCENES;
 
 // ---- The pages -----------------------------------------------------------------------
 
-const PAPER = "#e4ded2";
-const PRINT = "#2a2723";
-const SOFT = "#5d574e";
-const CLOTH = "#2f4447";
+const PAPER = "#e8e7e4";
+const PRINT = "#26272a";
+const SOFT = "#5a5c61";
+const CLOTH = "#7c2a24";
+const LINING = "#4d5f7a";
 
 type Sheet =
   | { kind: "end" }
   | { kind: "title"; title: string; line: string }
-  | { kind: "full"; name: string; scene: SceneName }
-  | { kind: "framed"; name: string; scene: SceneName; day?: string; text: string }
-  | { kind: "pair"; name: string; scenes: [SceneName, SceneName]; text: string }
+  | { kind: "full"; photo: PhotoName }
+  | { kind: "half"; photo: PhotoName; half: "left" | "right" }
+  | { kind: "framed"; photo: PhotoName; day?: string; text: string }
+  | { kind: "pair"; photos: [PhotoName, PhotoName]; day: string; text: string }
   | { kind: "words"; day: string; text: string };
 
 const PAGES: Sheet[] = [
   { kind: "end" },
-  { kind: "title", title: "Four days north", line: "Pictures from the first week of October" },
-  { kind: "full", name: "The ridges at dawn", scene: "ridges" },
-  { kind: "framed", name: "The sea at six", scene: "sea", day: "Thursday", text: "The wind dropped at six, so we stayed until the light had gone." },
-  { kind: "framed", name: "The track", scene: "road", day: "Friday", text: "Eleven kilometres, one gate, nobody." },
-  { kind: "full", name: "Fog in the firs", scene: "forest" },
-  { kind: "full", name: "The tent under the stars", scene: "stars" },
-  { kind: "framed", name: "The lake, early", scene: "lake", day: "Saturday", text: "Not a sound. The kettle was the loudest thing on the shore." },
-  { kind: "pair", name: "Reeds in the evening, and the moon over the snow", scenes: ["grass", "moon"], text: "Reeds at five, the moon at seven." },
-  { kind: "full", name: "Surf from the cliff", scene: "surf" },
-  { kind: "full", name: "The harbour through a wet window", scene: "harbour" },
-  { kind: "words", day: "Sunday", text: "We missed the early boat, on purpose. There was time for one more breakfast, for sand in both shoes, and for the shop that sells only rope and postcards.\n\nThe rest of the pictures are of dogs we met." },
-  { kind: "framed", name: "The road home", scene: "ridges", text: "Home by dark. Next year, five days." },
+  { kind: "title", title: "Four days in the snow", line: "Pictures from the second week of January" },
+  { kind: "full", photo: "gable" },
+  { kind: "framed", photo: "red", day: "Thursday", text: "Ours was the first cabin, with grass on its roof." },
+  { kind: "half", photo: "dawn", half: "left" },
+  { kind: "half", photo: "dawn", half: "right" },
+  { kind: "framed", photo: "snowfield", day: "Friday", text: "One boat, pulled up until spring." },
+  { kind: "full", photo: "rail" },
+  { kind: "full", photo: "harbour" },
+  { kind: "pair", photos: ["window", "reflection"], day: "Saturday", text: "Our window, and the yellow house upside down." },
+  { kind: "full", photo: "surf" },
+  {
+    kind: "words",
+    day: "Sunday",
+    text: "We missed the early ferry, on purpose. There was time for one more breakfast, for snow in both boots, and for the shop that sells only rope and postcards.",
+  },
+  { kind: "framed", photo: "lights", text: "Home by dark. Next year, five days." },
   { kind: "end" },
 ];
-const nameOf = (page: Sheet) =>
-  page.kind === "end" ? "Endpaper" : page.kind === "title" ? page.title : page.kind === "words" ? page.day : page.name;
+const photosOf = (page: Sheet): PhotoName[] => (page.kind === "pair" ? page.photos : "photo" in page ? [page.photo] : []);
+/** With one page at a time, a photograph across both pages fills the first and is shown whole on the second. */
+const isWhole = (page: Sheet, single: boolean) => single && page.kind === "half" && page.half === "right";
+/** What a page is called in the strip. */
+const nameOf = (page: Sheet, single: boolean) =>
+  page.kind === "end"
+    ? "Endpaper"
+    : page.kind === "title"
+      ? page.title
+      : page.kind === "words"
+        ? page.day
+        : photosOf(page).map((name) => PHOTOS[name].title).join(" and ").replace(" The", " the") + (isWhole(page, single) ? ", whole" : "");
 
-function Picture(props: { scene: SceneName; width: number; height: number }) {
-  return (
-    <Canvas draw={(cx, { width, height }) => SCENES[props.scene](cx, width, height)} style={{ width: props.width, height: props.height }} />
-  );
-}
+/** What an opening is called; a photograph across both pages once. */
+const namesOf = (pages: number[], single: boolean) =>
+  [...new Set(pages.filter((i) => PAGES[i].kind !== "end").map((i) => nameOf(PAGES[i], single)))].join(" · ");
 
-/** One page as printed. The outer margin is on the right of odd pages. */
-function Printed(props: { index: number; width: number; height: number }) {
+/** One page as printed; `load` fetches its photographs. The outer margin is on the right of odd pages. */
+function Printed(props: { index: number; width: number; height: number; single: boolean; load: boolean }) {
   const page = PAGES[props.index];
   // Read where they are used, so that a page follows the size of the window.
   const width = () => props.width;
   const height = () => props.height;
-  const k = () => clamp(props.width / 440, 0.82, 1.1);
+  // A book as small as on a phone on its side has smaller print, so that all of a page is on it.
+  const k = () => Math.min(clamp(props.width / 440, 0.82, 1.1), props.width / 340);
   const margin = () => Math.round(props.width * 0.10);
   const inner = () => props.width - margin() * 2;
-  const words = (text: string, size = 16) => (
-    <Text style={{ fontSize: size * k(), lineHeight: size * 1.5 * k(), color: PRINT }}>{text}</Text>
+  const words = (text: string, size = 20) => (
+    <Text style={{ fontSize: size * k(), lineHeight: size * 1.4 * k(), color: PRINT }}>{text}</Text>
   );
   const day = (text: string) => (
-    <Text style={{ fontSize: 26 * k(), lineHeight: 32 * k(), fontWeight: "600", letterSpacing: -0.3, color: PRINT }}>{text}</Text>
+    <Text style={{ fontSize: 34 * k(), lineHeight: 40 * k(), fontWeight: "600", letterSpacing: -0.6, color: PRINT }}>{text}</Text>
   );
   const number = () => (
     <Text
@@ -877,20 +631,32 @@ function Printed(props: { index: number; width: number; height: number }) {
     </Text>
   );
   const box = () =>
-    ({ width: width(), height: height(), overflow: "hidden", backgroundColor: page.kind === "end" ? "#8f9c97" : PAPER }) as const;
+    ({ width: width(), height: height(), overflow: "hidden", backgroundColor: page.kind === "end" ? LINING : PAPER }) as const;
   if (page.kind === "end") return <View style={box()} />;
-  if (page.kind === "full") {
+  if (page.kind === "full" || page.kind === "half") {
     return (
       <View style={box()}>
-        <Picture scene={page.scene} width={width()} height={height()} />
+        {isWhole(page, props.single) ? (
+          <View style={{ flex: 1, alignItems: "center", justifyContent: "center" }}>
+            <Photo name={page.photo} width={inner()} height={Math.round(inner() / 1.5)} load={props.load} />
+          </View>
+        ) : (
+          <Photo
+            name={page.photo}
+            half={page.kind === "half" && !props.single ? page.half : undefined}
+            width={width()}
+            height={height()}
+            load={props.load}
+          />
+        )}
       </View>
     );
   }
   if (page.kind === "title") {
     return (
       <View style={{ ...box(), paddingHorizontal: margin(), justifyContent: "center", gap: 10 }}>
-        <Text style={{ fontSize: 40 * k(), lineHeight: 46 * k(), fontWeight: "700", letterSpacing: -0.9, color: PRINT }}>{page.title}</Text>
-        <Text style={{ fontSize: 16 * k(), lineHeight: 24 * k(), color: SOFT }}>{page.line}</Text>
+        <Text style={{ fontSize: 50 * k(), lineHeight: 54 * k(), fontWeight: "700", letterSpacing: -1.4, color: PRINT }}>{page.title}</Text>
+        <Text style={{ fontSize: 18 * k(), lineHeight: 26 * k(), color: SOFT }}>{page.line}</Text>
       </View>
     );
   }
@@ -898,7 +664,7 @@ function Printed(props: { index: number; width: number; height: number }) {
     return (
       <View style={{ ...box(), padding: margin(), gap: 14 * k(), justifyContent: "center" }}>
         {day(page.day)}
-        {words(page.text, 17)}
+        {words(page.text, 24)}
         {number()}
       </View>
     );
@@ -908,19 +674,22 @@ function Printed(props: { index: number; width: number; height: number }) {
     return (
       <View style={{ ...box(), padding: margin(), gap: 18 * k(), justifyContent: "center" }}>
         <View style={{ flexDirection: "row", gap: 10 }}>
-          {page.scenes.map((scene) => (
-            <Picture scene={scene} width={half()} height={Math.round(half() * 1.5)} />
+          {page.photos.map((name) => (
+            <Photo name={name} width={half()} height={Math.round(half() * 1.5)} load={props.load} />
           ))}
         </View>
-        {words(page.text)}
+        <View style={{ gap: 8 * k() }}>
+          {day(page.day)}
+          {words(page.text)}
+        </View>
         {number()}
       </View>
     );
   }
   return (
     <View style={{ ...box(), padding: margin(), gap: 8 * k() }}>
-      <View style={{ marginBottom: 8 * k() }}>
-        <Picture scene={page.scene} width={inner()} height={Math.round(height() * (page.day ? 0.58 : 0.62))} />
+      <View style={{ marginBottom: 12 * k() }}>
+        <Photo name={page.photo} width={inner()} height={Math.round(inner() / 1.5)} load={props.load} />
       </View>
       {page.day && day(page.day)}
       {words(page.text)}
@@ -1017,15 +786,42 @@ function LeafView(props: {
         style={{ width: props.box.width, height: props.box.height }}
       >
         <View style={{ position: "absolute", left: props.spine.x, top: props.spine.y }}>
-          <Printed index={props.front} width={props.paper.width} height={props.paper.height} />
+          <Printed index={props.front} width={props.paper.width} height={props.paper.height} single={props.single} load />
         </View>
         {props.back !== undefined && (
           <View style={{ position: "absolute", left: props.spine.x - props.paper.width, top: props.spine.y }}>
-            <Printed index={props.back} width={props.paper.width} height={props.paper.height} />
+            <Printed index={props.back} width={props.paper.width} height={props.paper.height} single={props.single} load />
           </View>
         )}
       </ShaderEffect>
     </View>
+  );
+}
+
+/** The leaves under the open page: each a little further out, and a little smaller as it lies deeper. */
+function Edges(props: { paper: Stage; left: number; top: number; leaves: number; flip?: boolean }) {
+  return (
+    <>
+      {[5, 4, 3, 2, 1].map((deep) => {
+        const out = () => deep * 2;
+        return (
+          <View
+            style={{
+              position: "absolute",
+              left: props.left - (props.flip ? out() : 0),
+              top: props.top + deep * 0.5,
+              width: props.paper.width + out(),
+              height: props.paper.height - deep,
+              borderRadius: 1.5,
+              opacity: deep <= props.leaves ? 1 : 0,
+              backgroundColor: ["#dddcd9", "#d3d2cf", "#c9c8c5", "#bfbebb", "#b4b3b1"][deep - 1],
+              [props.flip ? "borderLeftWidth" : "borderRightWidth"]: 0.5,
+              borderColor: "#00000052",
+            }}
+          />
+        );
+      })}
+    </>
   );
 }
 
@@ -1049,8 +845,8 @@ function Screen(props: { stage: Stage }) {
   const spine = () => ({ x: single() ? Math.round((props.stage.width - size().width) / 2) : size().width + EDGE, y: EDGE });
   const top = () => Math.round(safeArea().top + (props.stage.height - foot() - safeArea().top - size().height) / 2 + 8 - EDGE);
 
-  // It lies open at the first pictures; the title page is one turn back.
-  const book = createBook(count, single, paper, 1);
+  // It lies open at the photograph across both pages.
+  const book = createBook(count, single, paper, single() ? 3 : 2);
   // The other way of showing pages starts at the same page.
   let was = single();
   effect(() => {
@@ -1072,6 +868,12 @@ function Screen(props: { stage: Stage }) {
     right: rightOf(Math.max(book.at(), ...book.air().map((it) => it.high))),
   }));
 
+  /** The pages up to two turns on and one back have their photographs ready; the others wait. */
+  const near = (page: number) => {
+    const turns = (single() ? page - 1 : page >> 1) - book.at();
+    return turns >= -1 && turns <= 2;
+  };
+
   const next = () => book.go(book.at() + 1);
   const previous = () => book.go(book.at() - 1);
   keymap.bind("right", next);
@@ -1089,10 +891,9 @@ function Screen(props: { stage: Stage }) {
 
   const label = () => {
     const pages = single() ? [rightOf(book.at())] : [leftOf(book.at()), rightOf(book.at())];
-    return pages.filter((i) => PAGES[i].kind !== "end").map((i) => nameOf(PAGES[i])).join(", ");
+    return namesOf(pages, single());
   };
   const turned = () => (count() > 1 ? book.at() / (count() - 1) : 0);
-  const thick = () => ({ left: 2 + turned() * 7, right: 2 + (1 - turned()) * 7 });
 
   const Arrow = (arrow: { id: string; label: string; icon: "back" | "chevron"; off: boolean; onPress: () => void }) => (
     <Button
@@ -1149,32 +950,21 @@ function Screen(props: { stage: Stage }) {
             boxShadow: "0 18px 44px rgba(0,0,0,0.55), 0 3px 8px rgba(0,0,0,0.5)",
           }}
         />
-        <View
-          style={{
-            position: "absolute",
-            left: spine().x,
-            width: size().width + thick().right,
-            top: EDGE,
-            height: size().height,
-            borderRadius: 1,
-            backgroundColor: "#a49d90",
-            backgroundImage: "repeating-linear-gradient(to right, rgba(0,0,0,0.22) 0px, rgba(0,0,0,0) 1px, rgba(0,0,0,0) 2px)",
-          }}
-        />
-        <View
-          style={{
-            position: "absolute",
-            right: box().width - spine().x,
-            width: size().width + thick().left,
-            top: EDGE,
-            height: size().height,
-            borderRadius: 1,
-            backgroundColor: single() ? PAPER : "#a49d90",
-            backgroundImage: single()
-              ? undefined
-              : "repeating-linear-gradient(to right, rgba(0,0,0,0.22) 0px, rgba(0,0,0,0) 1px, rgba(0,0,0,0) 2px)",
-          }}
-        />
+        <Edges paper={size()} left={spine().x} top={EDGE} leaves={1 + Math.round((1 - turned()) * 4)} />
+        {single() ? (
+          <View
+            style={{
+              position: "absolute",
+              left: spine().x - size().width,
+              top: EDGE,
+              width: size().width,
+              height: size().height,
+              backgroundColor: PAPER,
+            }}
+          />
+        ) : (
+          <Edges flip paper={size()} left={spine().x - size().width} top={EDGE} leaves={1 + Math.round(turned() * 4)} />
+        )}
 
         {PAGES.map((page, i) => {
           const onRight = () => single() || i % 2 === 1;
@@ -1184,11 +974,14 @@ function Screen(props: { stage: Stage }) {
               accessible={shown()}
               role="image"
               accessibilityLabel={
-                page.kind === "words" || page.kind === "framed" || page.kind === "pair"
-                  ? `Page ${i}. ${nameOf(page)}. ${page.text}`
-                  : page.kind === "end"
-                    ? "Endpaper"
-                    : `Page ${i}. ${nameOf(page)}`
+                page.kind === "end"
+                  ? "Endpaper"
+                  : [
+                      `Page ${i}`,
+                      ...("day" in page && page.day ? [page.day] : page.kind === "title" ? [page.title, page.line] : []),
+                      ...photosOf(page).map((name) => `Photograph: ${PHOTOS[name].alt}`),
+                      ...("text" in page ? [page.text] : []),
+                    ].join(". ")
               }
               accessibilityElementsHidden={!shown()}
               importantForAccessibility={shown() ? "auto" : "no-hide-descendants"}
@@ -1203,25 +996,29 @@ function Screen(props: { stage: Stage }) {
                 transitionDuration: reduceMotion() ? 140 : 0,
               }}
             >
-              <Printed index={i} width={size().width} height={size().height} />
+              <Printed index={i} width={size().width} height={size().height} single={single()} load={shown() || near(i)} />
             </View>
           );
         })}
 
-        {[1, 0].map((left) => (
-          <Shader
-            source={SHADE}
-            uniforms={{ left }}
-            style={{
-              position: "absolute",
-              left: spine().x - left * size().width,
-              top: EDGE,
-              width: size().width,
-              height: size().height,
-              pointerEvents: "none",
-            }}
-          />
-        ))}
+        {[1, 0].map((left) => {
+          // No wider than it shows: past this the shade is less than a step of colour, and a phone sees little of the left page.
+          const wide = () => (left && single() ? spine().x : Math.round(size().width * 0.8));
+          return (
+            <Shader
+              source={SHADE}
+              uniforms={{ left, page: size().width }}
+              style={{
+                position: "absolute",
+                left: spine().x - left * wide(),
+                top: EDGE,
+                width: wide(),
+                height: size().height,
+                pointerEvents: "none",
+              }}
+            />
+          );
+        })}
 
         <Each of={book.mounted()} key={(it: Leaf) => it.key}>
           {(item) => (
@@ -1297,7 +1094,7 @@ function Screen(props: { stage: Stage }) {
               const pages = single() ? [rightOf(opening)] : [leftOf(opening), rightOf(opening)];
               return (
                 <Button
-                  accessibilityLabel={`Go to ${pages.filter((i) => PAGES[i].kind !== "end").map((i) => nameOf(PAGES[i])).join(", ")}`}
+                  accessibilityLabel={`Go to ${namesOf(pages, single()).replace(" · ", ", ")}`}
                   accessibilityState={{ selected: here() }}
                   onPress={() => book.go(opening)}
                   activeStyle={{ scale: 0.97 }}
@@ -1307,7 +1104,7 @@ function Screen(props: { stage: Stage }) {
                     height: 48,
                     paddingHorizontal: single() ? 2 : 6,
                     justifyContent: "center",
-                    opacity: here() ? 1 : 0.55,
+                    opacity: here() ? 1 : 0.78,
                     transitionProperty: "opacity, scale",
                     transitionDuration: 160,
                   }}
@@ -1323,7 +1120,7 @@ function Screen(props: { stage: Stage }) {
                     }}
                   >
                     {pages.map((i) => (
-                      <Thumb page={PAGES[i]} width={single() ? Math.min(17, Math.floor((props.stage.width - 12) / count()) - 11) : 20} />
+                      <Thumb page={PAGES[i]} single={single()} width={single() ? Math.min(17, Math.floor((props.stage.width - 12) / count()) - 11) : 20} />
                     ))}
                   </View>
                 </Button>
@@ -1337,37 +1134,35 @@ function Screen(props: { stage: Stage }) {
   );
 }
 
-/** A page as small as a stamp: its picture, or lines for its words. */
-function Thumb(props: { page: Sheet; width: number }) {
+/** A page as small as a stamp: its photograph, or lines for its words. */
+function Thumb(props: { page: Sheet; single: boolean; width: number }) {
   const { page } = props;
-  const scene = page.kind === "full" || page.kind === "framed" ? page.scene : page.kind === "pair" ? page.scenes[0] : undefined;
+  const k = () => props.width / 20;
+  const full = () => page.kind === "full" || (page.kind === "half" && !isWhole(page, props.single));
+  const [photo] = photosOf(page);
+  const line = (top: number, width: number, height: number) => (
+    <View style={{ position: "absolute", left: 3 * k(), top: top * k(), width: width * k(), height: height * k(), backgroundColor: "#6d6f74" }} />
+  );
+  const from = photo ? 18 : 10;
+  const lined = page.kind !== "end" && page.kind !== "full" && page.kind !== "half";
   return (
-    <Canvas
-      style={{ width: props.width, height: props.width * 1.3, pointerEvents: "none" }}
-      draw={(cx) => {
-        const width = 20;
-        const height = 26;
-        cx.scale(props.width / width, props.width / width);
-        cx.fillStyle = page.kind === "end" ? "#8f9c97" : PAPER;
-        cx.fillRect(0, 0, width, height);
-        cx.save();
-        if (scene) {
-          const framed = page.kind !== "full";
-          if (framed) cx.translate(2.5, 3);
-          cx.beginPath();
-          cx.rect(0, 0, framed ? width - 5 : width, framed ? 15 : height);
-          cx.clip();
-          SCENES[scene](cx, framed ? width - 5 : width, framed ? 15 : height);
-        }
-        cx.restore();
-        if (page.kind === "end" || page.kind === "full") return;
-        cx.fillStyle = "#6b645a";
-        const from = scene ? 20.5 : 10;
-        cx.fillRect(3, from, page.kind === "title" ? 12 : 9, 1.6);
-        cx.fillRect(3, from + 3, 13, 0.8);
-        if (page.kind === "words") cx.fillRect(3, from + 5, 11, 0.8);
-      }}
-    />
+    <View style={{ width: props.width, height: 26 * k(), overflow: "hidden", pointerEvents: "none", backgroundColor: page.kind === "end" ? LINING : PAPER }}>
+      {photo && (
+        <View style={{ position: "absolute", left: full() ? 0 : 2.5 * k(), top: full() ? 0 : (page.kind === "half" ? 8 : 4) * k() }}>
+          <Photo
+            name={photo}
+            small
+            load
+            half={page.kind === "half" && !props.single ? page.half : undefined}
+            width={(full() ? 20 : 15) * k()}
+            height={(full() ? 26 : 10) * k()}
+          />
+        </View>
+      )}
+      {lined && line(from, page.kind === "title" ? 12 : 9, 1.6)}
+      {lined && line(from + 3, 13, 0.8)}
+      {page.kind === "words" && line(from + 5, 11, 0.8)}
+    </View>
   );
 }
 

@@ -850,7 +850,7 @@ def leaf(hand):
     x, y = hand.on("hand", 0.88, 0.8)
     back = hand.on("hand", 0.12, 0.8)[0]
     hand.hold(x, y)
-    hand.glide(0.56, y - 0.08, 1)
+    hand.glide(0.68, y - 0.06, 1)
     hand.tell()
     hand.wait(0.3)
     hand.glide(back, y, 0.8)
