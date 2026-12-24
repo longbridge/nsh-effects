@@ -5,7 +5,8 @@
   "use": "showpiece",
   "techniques": [
     "Drag",
-    "Spring"
+    "Spring",
+    "Shader"
   ],
   "stage": "phone",
   "height": 690,
