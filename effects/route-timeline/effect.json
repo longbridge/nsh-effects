@@ -1,0 +1,22 @@
+{
+  "name": "Parcel journey",
+  "description": "Each leg of a parcel’s journey opens in place on the line that joins them.",
+  "goodFor": "Good for deliveries, trips and orders in progress.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Layout",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 580,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Subway route timeline that expands each step",
+    "creator": "prosku.a",
+    "url": "https://kitesmotion.com/a/subway-route-timeline-that-expands-each-step-275001"
+  }
+}

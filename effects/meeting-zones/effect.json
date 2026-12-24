@@ -1,0 +1,19 @@
+{
+  "name": "Meeting across zones",
+  "description": "One hour is dragged across the days of four cities, and each says what it means there.",
+  "goodFor": "Good for calendars, calls and teams far apart.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 270,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "Hold to delete",
+  "description": "While a button is held, everything that would be lost is crossed out one by one.",
+  "goodFor": "Good for deleting projects, accounts and shared folders.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Spring",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 260,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

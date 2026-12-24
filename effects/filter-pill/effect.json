@@ -1,0 +1,22 @@
+{
+  "name": "Filters in the result",
+  "description": "A chosen filter flies into the bar that counts the results, and every other one says how many it would leave.",
+  "goodFor": "Good for homes, courses, trips and shops with a few common filters.",
+  "use": "product",
+  "category": "Menus & search",
+  "techniques": [
+    "Layout",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 300,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Filter chips that merge into a results pill",
+    "creator": "Albia",
+    "url": "https://kitesmotion.com/a/filter-chips-that-merge-into-a-results-pill-674397"
+  }
+}

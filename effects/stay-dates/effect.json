@@ -1,0 +1,18 @@
+{
+  "name": "Dates of a stay",
+  "description": "A stay is a ribbon laid over the calendar, pulled longer or shorter by its ends.",
+  "goodFor": "Good for cabins, hotels, rentals and venues.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 330,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

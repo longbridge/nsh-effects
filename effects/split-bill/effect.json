@@ -1,0 +1,19 @@
+{
+  "name": "Split the bill",
+  "description": "Lines of a receipt are dragged to the people who had them, and the paper tears into one strip each.",
+  "goodFor": "Good for shared bills, trips and household costs.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 620,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

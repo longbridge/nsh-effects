@@ -1,0 +1,22 @@
+{
+  "name": "Sign an agreement",
+  "description": "What is written on the pad appears on the signature line of the contract at the same moment.",
+  "goodFor": "Good for contracts, deliveries and consent forms.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 600,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Digital signature",
+    "creator": "keshav",
+    "url": "https://www.inspora.design/posts/digital-signature"
+  }
+}

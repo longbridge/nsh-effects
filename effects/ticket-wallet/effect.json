@@ -1,0 +1,24 @@
+{
+  "name": "Ticket wallet",
+  "description": "A frosted case lifts and shows the ticket inside when it is time to go in.",
+  "goodFor": "Good for tickets, passes and memberships.",
+  "use": "product",
+  "category": "Cards",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader",
+    "3D"
+  ],
+  "stage": "phone",
+  "height": 560,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Frosted album case with a spinning disc",
+    "creator": "渣渣的赛博宇宙 (@leppppp1)",
+    "url": "https://kitesmotion.com/a/frosted-album-case-with-a-spinning-disc-122642"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Seed box",
+  "description": "Flick through the seed packets in a tin, take one out and turn it over for its sowing calendar.",
+  "goodFor": "Good for collections that change with the season: recipes, plants, wines and cards.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader",
+    "3D"
+  ],
+  "stage": "phone",
+  "height": 640,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Record crate you flip through",
+    "creator": "Mehdi · Motionary (@mehdi_made)",
+    "url": "https://kitesmotion.com/a/record-crate-you-flip-through-867777"
+  }
+}

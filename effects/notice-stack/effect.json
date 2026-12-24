@@ -1,0 +1,19 @@
+{
+  "name": "Notices in piles",
+  "description": "Notices lie in piles by sender, open like a hand of cards and are swiped away one by one or all at once.",
+  "goodFor": "Good for notifications, messages and reminders.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 680,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

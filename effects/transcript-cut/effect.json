@@ -1,0 +1,19 @@
+{
+  "name": "Cut by the words",
+  "description": "Strike out words of a transcript, and the sound gets shorter by them.",
+  "goodFor": "Good for podcasts, interviews and voice messages.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 260,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

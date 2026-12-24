@@ -1,0 +1,21 @@
+{
+  "name": "Drag to filter",
+  "description": "Drag over part of a chart, and its dots fly out to show when those orders came in.",
+  "goodFor": "Good for reports in which one question leads to the next.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Drag"
+  ],
+  "stage": "wide",
+  "height": 380,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Drag to filter animation",
+    "creator": "zadriel",
+    "url": "https://www.inspora.design/posts/drag-to-filter-animation"
+  }
+}

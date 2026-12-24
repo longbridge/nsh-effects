@@ -1,0 +1,21 @@
+{
+  "name": "Tab bar with search",
+  "description": "The tab bar folds into a single button and leaves its place to the search field.",
+  "goodFor": "Good for phone apps with tabs that people search all day.",
+  "use": "product",
+  "category": "Menus & search",
+  "techniques": [
+    "Layout"
+  ],
+  "stage": "phone",
+  "height": 560,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Music app tab bar that turns into search",
+    "creator": "xezrunner",
+    "url": "https://kitesmotion.com/a/music-app-tab-bar-that-turns-into-search-442808"
+  }
+}

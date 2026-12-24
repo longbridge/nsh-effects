@@ -1,0 +1,22 @@
+{
+  "name": "Fill in the request",
+  "description": "An assistant asks for what is missing with the blanks of one sentence, and each answer steps into its place.",
+  "goodFor": "Good for assistants, bookings and support requests.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Text",
+    "Layout"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Agent question cards above the chat box",
+    "creator": "Mikk Martin",
+    "url": "https://kitesmotion.com/a/agent-question-cards-above-the-chat-box-641568"
+  }
+}

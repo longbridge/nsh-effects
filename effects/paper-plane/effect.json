@@ -1,0 +1,21 @@
+{
+  "name": "Paper plane",
+  "description": "A letter folds itself into a paper plane and flies off when it is sent.",
+  "goodFor": "Good for messages, invitations and feedback that has been sent.",
+  "use": "showpiece",
+  "techniques": [
+    "Shader",
+    "3D"
+  ],
+  "stage": "wide",
+  "height": 280,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Email send that folds into a paper plane",
+    "creator": "Nils",
+    "url": "https://kitesmotion.com/a/email-send-that-folds-into-a-paper-plane-895486"
+  }
+}

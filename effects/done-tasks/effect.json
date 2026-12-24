@@ -1,0 +1,21 @@
+{
+  "name": "Done tasks sink",
+  "description": "A finished task waits until the hand is still, then sinks below the ones that are left.",
+  "goodFor": "Good for checklists of a shift, a trip or a day.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Layout"
+  ],
+  "stage": "phone",
+  "height": 560,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "To-do list where done tasks sink to the bottom",
+    "creator": "Maksym Kunytsia",
+    "url": "https://kitesmotion.com/a/to-do-list-where-done-tasks-sink-to-the-bottom-200184"
+  }
+}

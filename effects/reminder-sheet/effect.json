@@ -1,0 +1,22 @@
+{
+  "name": "Ask who is coming",
+  "description": "A button opens into a message to everyone who has not answered, and folds into a line that can still be taken back.",
+  "goodFor": "Good for teams, events and reminders sent to several people.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Layout",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 600,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Overdue invoices sheet that sends reminders",
+    "creator": "Divan Raj",
+    "url": "https://kitesmotion.com/a/overdue-invoices-sheet-that-sends-reminders-466336"
+  }
+}

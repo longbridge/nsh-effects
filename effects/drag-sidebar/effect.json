@@ -1,0 +1,22 @@
+{
+  "name": "Sidebar by the edge",
+  "description": "Pull the edge of a list, and each row says as much as there is room for.",
+  "goodFor": "Good for messages, mail and files next to what is open.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Layout"
+  ],
+  "stage": "wide",
+  "height": 236,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Sidebar that collapses when you drag it",
+    "creator": "Sebastiano Guerriero",
+    "url": "https://kitesmotion.com/a/sidebar-that-collapses-when-you-drag-it-319896"
+  }
+}

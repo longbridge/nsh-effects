@@ -1,0 +1,19 @@
+{
+  "name": "Version scrubber",
+  "description": "Drag along the history of a page, and its words change under the finger.",
+  "goodFor": "Good for documents, notes and content with a history.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Drag",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

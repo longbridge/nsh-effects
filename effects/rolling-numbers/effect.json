@@ -1,0 +1,22 @@
+{
+  "name": "Rolling numbers",
+  "description": "The total of a shopping bag rolls to its next amount, moving only the digits that change.",
+  "goodFor": "Good for totals, balances and prices that people change themselves.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Spring",
+    "Text"
+  ],
+  "stage": "phone",
+  "height": 640,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Number flow: digits that roll between values",
+    "creator": "Max Barvian",
+    "url": "https://kitesmotion.com/a/number-flow-digits-that-roll-between-values-797515"
+  }
+}

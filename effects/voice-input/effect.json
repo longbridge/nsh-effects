@@ -1,0 +1,22 @@
+{
+  "name": "Dictated form",
+  "description": "Spoken words are written into the right field in wet ink, over a line that ripples with the voice.",
+  "goodFor": "Good for work orders, notes and forms filled in with busy hands.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Shader",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 256,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "AI voice input with a living glow",
+    "creator": "Jakub Antalik",
+    "url": "https://kitesmotion.com/a/ai-voice-input-with-a-living-glow-502264"
+  }
+}

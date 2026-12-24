@@ -1,0 +1,19 @@
+{
+  "name": "Name on the shop",
+  "description": "A name is tried where it will be, in metal over the shop, printed on the bag and stamped on the tag.",
+  "goodFor": "Good for shop names, engravings and printed products.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Text",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 221,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

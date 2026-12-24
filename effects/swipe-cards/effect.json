@@ -1,0 +1,29 @@
+{
+  "name": "Swipe through places",
+  "description": "A card thrown aside goes to the back of its deck, and the one on top grows into its page.",
+  "goodFor": "Good for places, homes, recipes and other things chosen by their picture.",
+  "use": "product",
+  "category": "Cards",
+  "techniques": [
+    "Drag",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 560,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Swipeable card stack of collections",
+    "creator": "60fps",
+    "url": "https://kitesmotion.com/a/swipeable-card-stack-of-collections-415995",
+    "also": [
+      {
+        "title": "Card stack you swipe through and open",
+        "creator": "Duy Luong",
+        "url": "https://kitesmotion.com/a/card-stack-you-swipe-through-and-open-122306"
+      }
+    ]
+  }
+}

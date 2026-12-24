@@ -1,0 +1,22 @@
+{
+  "name": "Weather scrubber",
+  "description": "Drag along the day, and the sky, the light and the rain follow hour by hour.",
+  "goodFor": "Good for forecasts, tides, energy use and other values of a day.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Weather Scrubber",
+    "creator": "Praneeth Jonnala",
+    "url": "https://memorabl.es/work/weather-scrubber"
+  }
+}

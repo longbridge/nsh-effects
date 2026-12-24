@@ -1,0 +1,9 @@
+{
+  "name": "nsh-effects",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "validate": "bun scripts/validate.ts",
+    "test": "bun test"
+  }
+}

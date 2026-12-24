@@ -1,0 +1,19 @@
+{
+  "name": "Recipe step by step",
+  "description": "One step fills the screen, and its amounts and picture follow the number of guests.",
+  "goodFor": "Good for recipes, manuals and exercises followed with busy hands.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Text"
+  ],
+  "stage": "phone",
+  "height": 590,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

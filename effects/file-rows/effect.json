@@ -1,0 +1,22 @@
+{
+  "name": "Receipts to folders",
+  "description": "Picked rows gather under the pointer and are filed by dropping them on a category.",
+  "goodFor": "Good for expenses, mail, files and other things to sort.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Layout"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Asset table that files rows into folders",
+    "creator": "Divan Raj",
+    "url": "https://kitesmotion.com/a/asset-table-that-files-rows-into-folders-303798"
+  }
+}

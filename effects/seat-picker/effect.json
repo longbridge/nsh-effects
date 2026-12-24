@@ -1,0 +1,19 @@
+{
+  "name": "Seat picker",
+  "description": "A finger slides over the seats, and the stage above shows what each one sees.",
+  "goodFor": "Good for theatres, concerts, stadiums and anything sold by its view.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "phone",
+  "height": 600,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

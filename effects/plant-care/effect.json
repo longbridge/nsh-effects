@@ -1,0 +1,17 @@
+{
+  "name": "Plant care",
+  "description": "Hold a plant to water it: the dark soil sinks, the leaves rise and the next date moves on.",
+  "goodFor": "Good for care plans, refills and anything that runs low.",
+  "use": "showpiece",
+  "techniques": [
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 208,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

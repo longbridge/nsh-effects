@@ -1,0 +1,30 @@
+{
+  "name": "Filter sheet",
+  "description": "A price is set on a ruler and a time on a dial, with the number of matches on every mark.",
+  "goodFor": "Good for bookings, rentals and shops with prices and times to choose from.",
+  "use": "product",
+  "category": "Menus & search",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Layout"
+  ],
+  "stage": "phone",
+  "height": 600,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Filter sheet with a price ruler",
+    "creator": "prosku.a",
+    "url": "https://kitesmotion.com/a/filter-sheet-with-a-price-ruler-287966",
+    "also": [
+      {
+        "title": "Time range picker with a clock hand",
+        "creator": "prosku.a",
+        "url": "https://kitesmotion.com/a/time-range-picker-with-a-clock-hand-729053"
+      }
+    ]
+  }
+}

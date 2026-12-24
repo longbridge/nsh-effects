@@ -1,0 +1,23 @@
+{
+  "name": "Press to fit",
+  "description": "A picture too big to send is a thick block, pressed down by hand until it fits the slot.",
+  "goodFor": "Good for attachments and uploads with a size limit.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Shader",
+    "3D"
+  ],
+  "stage": "wide",
+  "height": 280,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Image Compressor",
+    "creator": "Gabriel Obholz",
+    "url": "https://memorabl.es/work/image-compressor"
+  }
+}

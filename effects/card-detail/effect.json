@@ -1,0 +1,23 @@
+{
+  "name": "Card to page",
+  "description": "A card grows into its own page where it stands, and a pull down puts it back.",
+  "goodFor": "Good for routes, homes, events and products picked from a list.",
+  "use": "product",
+  "category": "Cards",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Layout"
+  ],
+  "stage": "phone",
+  "height": 580,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Job card that expands into the vacancy",
+    "creator": "prosku.a",
+    "url": "https://kitesmotion.com/a/job-card-that-expands-into-the-vacancy-800892"
+  }
+}

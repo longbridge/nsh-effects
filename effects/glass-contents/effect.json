@@ -1,0 +1,23 @@
+{
+  "name": "Glass contents bar",
+  "description": "A bar of glass over a long read shows the chapter and the time left, and grows into the list of chapters.",
+  "goodFor": "Good for articles, books, documentation and long forms.",
+  "use": "product",
+  "category": "Menus & search",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader"
+  ],
+  "stage": "phone",
+  "height": 560,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Liquid Glass tab bar with expanding status menu",
+    "creator": "rit3zh",
+    "url": "https://kitesmotion.com/a/liquid-glass-tab-bar-with-expanding-status-menu-930074"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "Paper shredder",
+  "description": "Papers past their time are pushed into a slot, come out in strips and can still be pulled back.",
+  "goodFor": "Good for deleting files whose loss should be seen and can be undone.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 232,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Photo Shredder",
+    "creator": "Gabriel Obholz",
+    "url": "https://memorabl.es/work/photo-shredder"
+  }
+}

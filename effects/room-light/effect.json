@@ -1,0 +1,21 @@
+{
+  "name": "Room light",
+  "description": "A lamp that is its own dimmer: pull the bead along the tube and the room lights up.",
+  "goodFor": "Good for lights, volume and other levels in a home app.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Glass Slider",
+    "creator": "Reijo Palmiste",
+    "url": "https://memorabl.es/work/glass-slider"
+  }
+}

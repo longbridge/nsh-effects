@@ -1,0 +1,22 @@
+{
+  "name": "Sticker page",
+  "description": "Stickers curl off their sheet, follow the finger and stay where they are put.",
+  "goodFor": "Good for journals, notes and chats.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 312,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Peel-able sticker collection",
+    "creator": "Mehran (@AetherMaker)",
+    "url": "https://kitesmotion.com/a/peel-able-sticker-collection-078235"
+  }
+}

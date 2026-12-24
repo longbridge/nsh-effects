@@ -1,0 +1,19 @@
+{
+  "name": "Scan a page",
+  "description": "The corners of a crooked page are found and dragged into place, and the photo is pulled straight.",
+  "goodFor": "Good for receipts, documents, whiteboards and old photos.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "phone",
+  "height": 590,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

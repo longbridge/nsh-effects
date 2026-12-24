@@ -1,0 +1,19 @@
+{
+  "name": "Label maker",
+  "description": "A word is pressed into tape while it is typed, torn off and stuck where it belongs.",
+  "goodFor": "Good for tags, folders and names of things.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Shader",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 210,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

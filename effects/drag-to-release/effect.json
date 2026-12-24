@@ -1,0 +1,23 @@
+{
+  "name": "Drag to release",
+  "description": "A release goes live by dragging it from staging up into production; letting go early changes nothing.",
+  "goodFor": "Good for payments, releases and other steps that deserve a moment.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader"
+  ],
+  "stage": "phone",
+  "height": 540,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Lift to Pay",
+    "creator": "Charles Postiaux",
+    "url": "https://memorabl.es/work/lift-to-pay"
+  }
+}

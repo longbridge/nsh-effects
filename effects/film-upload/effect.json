@@ -1,0 +1,22 @@
+{
+  "name": "Contact sheet",
+  "description": "Photos come up on strips of film while they upload, and the ones to keep are marked right away.",
+  "goodFor": "Good for shared albums, photo pickers and uploads of many files.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Shader",
+    "Drag"
+  ],
+  "stage": "wide",
+  "height": 236,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Film Develop Upload",
+    "creator": "Yanis Lebzar",
+    "url": "https://memorabl.es/work/film-develop-upload"
+  }
+}

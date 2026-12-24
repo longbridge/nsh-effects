@@ -1,0 +1,22 @@
+{
+  "name": "Protective film",
+  "description": "A new card arrives under a clear film that peels off from its corner, bending and catching the light.",
+  "goodFor": "Good for activating a card, unboxing and first-run screens.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Protective Film Button",
+    "creator": "ozkan",
+    "url": "https://memorabl.es/work/protective-film-button"
+  }
+}

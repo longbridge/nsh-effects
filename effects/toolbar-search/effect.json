@@ -1,0 +1,22 @@
+{
+  "name": "Toolbar that finds",
+  "description": "A small toolbar turns into a search field that steps through the matches in the page.",
+  "goodFor": "Good for contracts, manuals and long articles.",
+  "use": "product",
+  "category": "Menus & search",
+  "techniques": [
+    "Layout",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 220,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "AI toolbar that turns into search",
+    "creator": "Sebastiano Guerriero",
+    "url": "https://kitesmotion.com/a/ai-toolbar-that-turns-into-search-593687"
+  }
+}

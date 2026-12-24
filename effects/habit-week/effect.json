@@ -1,0 +1,18 @@
+{
+  "name": "Habit week",
+  "description": "Hold a day and it fills like ink; seven of them join into one band.",
+  "goodFor": "Good for habits, medicine, watering and training.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 540,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

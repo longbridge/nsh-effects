@@ -1,0 +1,22 @@
+{
+  "name": "Code check",
+  "description": "A typed code is checked where it stands, wiped from the end when it is wrong and opened up when it is right.",
+  "goodFor": "Good for sign-in codes, deliveries and pairing a device.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Text",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 540,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "One-time code input from typo to verified",
+    "creator": "Yanis Lebzar",
+    "url": "https://kitesmotion.com/a/one-time-code-input-from-typo-to-verified-738364"
+  }
+}

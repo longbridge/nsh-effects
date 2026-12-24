@@ -1,0 +1,19 @@
+{
+  "name": "Crop and straighten",
+  "description": "A dial levels the horizon, and the photo always fills the frame while it turns.",
+  "goodFor": "Good for photo editors, profile pictures and scanned pages.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "phone",
+  "height": 580,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

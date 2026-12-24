@@ -1,0 +1,18 @@
+{
+  "name": "Years of photos",
+  "description": "All photos lie on one map, and zooming only brings the eye closer, from four years to a single day.",
+  "goodFor": "Good for photo libraries, archives and large catalogs.",
+  "use": "showpiece",
+  "techniques": [
+    "Shader",
+    "Spring"
+  ],
+  "stage": "wide",
+  "height": 240,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

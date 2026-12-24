@@ -1,0 +1,23 @@
+{
+  "name": "Mini player",
+  "description": "A small player grows into the full one, follows the finger both ways and can be caught on its way.",
+  "goodFor": "Good for music, podcasts and calls in progress.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Shader"
+  ],
+  "stage": "phone",
+  "height": 600,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Mini-player that expands like Apple Music",
+    "creator": "Nathan Schroeder",
+    "url": "https://kitesmotion.com/a/mini-player-that-expands-like-apple-music-281378"
+  }
+}

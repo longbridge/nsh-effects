@@ -1,0 +1,22 @@
+{
+  "name": "Zip files",
+  "description": "Files stand in a pouch, and the zip that closes over them is the progress.",
+  "goodFor": "Good for sending, exporting and archiving several files.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Drag",
+    "Shader"
+  ],
+  "stage": "wide",
+  "height": 270,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "zipping files",
+    "creator": "keshav",
+    "url": "https://www.inspora.design/posts/zipping-files"
+  }
+}

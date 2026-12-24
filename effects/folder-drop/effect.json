@@ -1,0 +1,22 @@
+{
+  "name": "Cabinet of folders",
+  "description": "Hold a paper over a folder and it opens in place, sheet by sheet, down to where the paper belongs.",
+  "goodFor": "Good for files, mail and bookmarks kept in nested folders.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Layout"
+  ],
+  "stage": "wide",
+  "height": 212,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Cascading folder menus",
+    "creator": "David Oti",
+    "url": "https://www.inspora.design/posts/cascading-folder-menus"
+  }
+}

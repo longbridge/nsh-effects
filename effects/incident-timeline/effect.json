@@ -1,0 +1,22 @@
+{
+  "name": "Repair timeline",
+  "description": "An agent repairs a service step by step, and waits on the line for a yes or a no.",
+  "goodFor": "Good for incidents, deployments and long jobs run by an agent.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Layout",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 204,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Rollback timeline",
+    "creator": "Sasha (@builtbysasha)",
+    "url": "https://www.inspora.design/posts/rollback-timeline"
+  }
+}

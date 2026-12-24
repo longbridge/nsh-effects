@@ -1,0 +1,22 @@
+{
+  "name": "Voucher tags",
+  "description": "A voucher leaves its place among the tags, joins the total and takes its share off.",
+  "goodFor": "Good for checkouts with offers to choose from.",
+  "use": "product",
+  "category": "Cards",
+  "techniques": [
+    "Spring",
+    "Text"
+  ],
+  "stage": "phone",
+  "height": 600,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Coupon that turns into dust",
+    "creator": "Mehran (@AetherMaker)",
+    "url": "https://kitesmotion.com/a/coupon-that-turns-into-dust-078451"
+  }
+}

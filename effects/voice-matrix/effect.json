@@ -1,0 +1,22 @@
+{
+  "name": "Dot matrix voice",
+  "description": "One field of dots is the clock, the sound of a voice and the time that is left.",
+  "goodFor": "Good for timers, assistants and devices used without hands.",
+  "use": "product",
+  "category": "Input",
+  "techniques": [
+    "Shader",
+    "Text"
+  ],
+  "stage": "wide",
+  "height": 276,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Dot matrix voice assistant",
+    "creator": "Kelvin",
+    "url": "https://kitesmotion.com/a/dot-matrix-voice-assistant-009808"
+  }
+}

@@ -1,0 +1,18 @@
+{
+  "name": "Day on the map",
+  "description": "Carry a stop past the others and the whole day is worked out again, times and route, before it is let go.",
+  "goodFor": "Good for trips, deliveries and visits in a day.",
+  "use": "showpiece",
+  "techniques": [
+    "Drag",
+    "Layout"
+  ],
+  "stage": "wide",
+  "height": 250,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}

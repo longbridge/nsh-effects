@@ -1,0 +1,20 @@
+{
+  "name": "Orders on the board",
+  "description": "A card swings in the hand while the others make room, and a full column says so before the drop.",
+  "goodFor": "Good for orders, tasks and repairs that move through steps.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Drag",
+    "Spring",
+    "Layout"
+  ],
+  "stage": "wide",
+  "height": 217,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}
