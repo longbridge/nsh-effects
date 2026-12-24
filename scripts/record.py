@@ -812,6 +812,16 @@ def cook(hand):
         hand.wait(0.5)
 
 
+def clear_out(hand):
+    hand.wait(0.3)
+    hand.tell()
+    hand.wait(0.6)
+    hand.press("button=Clean up")
+    hand.wait(2.6)
+    hand.press("button=Undo")
+    hand.wait(2)
+
+
 def night(hand):
     x, y = hand.on("slider=Asleep")
     hand.hold(x, y)
@@ -1017,6 +1027,7 @@ SCENES = {
     "plant-care": water,
     "protective-film": peel,
     "recipe-steps": cook,
+    "tube-storage": clear_out,
     "seed-box": seed_box,
     "reminder-sheet": attendance,
     "rolling-numbers": bag,

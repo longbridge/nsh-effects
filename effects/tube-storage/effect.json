@@ -1,0 +1,20 @@
+{
+  "name": "Storage in a tube",
+  "description": "A phone's storage as an arch of clear tube: cleaning up lets the liquid run out and the pieces close up.",
+  "goodFor": "Good for storage, budgets and any whole that is split into parts.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Shader",
+    "Spring",
+    "3D"
+  ],
+  "stage": "phone",
+  "height": 612,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}
