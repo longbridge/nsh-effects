@@ -828,9 +828,25 @@ def night(hand):
 def steep(hand):
     hand.press("button=Put the leaves")
     hand.away()
+    hand.wait(8.5)
+    hand.tell()
+    hand.wait(2.2)
+    hand.press("button=Take the leaves out")
+    hand.away()
+    hand.wait(1.6)
+
+
+def fill_tube(hand):
+    hand.wait(0.6)
+    hand.press("button=Pause The Last Keeper")
+    hand.away()
     hand.wait(4)
     hand.tell()
-    hand.wait(2)
+    # The next file fills its tube and hardens.
+    hand.wait(7.5)
+    hand.press("button=Go on with The Last Keeper")
+    hand.away()
+    hand.wait(0.8)
 
 
 def straighten(hand):
@@ -1034,6 +1050,7 @@ SCENES = {
     "ticket-wallet": ticket,
     "toolbar-search": find,
     "train-window": travel,
+    "tube-download": fill_tube,
     "transcript-cut": cut,
     "version-scrub": versions,
     "voice-input": dictate,

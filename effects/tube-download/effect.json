@@ -1,0 +1,19 @@
+{
+  "name": "Tube download",
+  "description": "Files arrive as honey in a glass tube around their picture, and harden to clear green when they are ready.",
+  "goodFor": "Good for downloads, uploads and offline content.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Shader",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 680,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}
