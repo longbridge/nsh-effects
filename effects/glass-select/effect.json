@@ -1,0 +1,19 @@
+{
+  "name": "Glass selection",
+  "description": "Three glass buttons flow together into one bar with the count when the first photo is chosen, and part again after the last.",
+  "goodFor": "Good for photo libraries, file managers and mail lists.",
+  "use": "product",
+  "category": "Lists & sheets",
+  "techniques": [
+    "Shader",
+    "Spring"
+  ],
+  "stage": "phone",
+  "height": 420,
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "own"
+  }
+}
