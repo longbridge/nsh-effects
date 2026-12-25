@@ -1,0 +1,23 @@
+{
+  "name": "Top up",
+  "description": "Type an amount and swipe: the screen melts into color, and a black leather card springs out with the money on it.",
+  "goodFor": "Good for wallets, gift cards and any payment that deserves a moment.",
+  "use": "product",
+  "category": "Cards",
+  "techniques": [
+    "Shader",
+    "3D",
+    "Spring",
+    "Drag"
+  ],
+  "stage": "wide",
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Add money flow with a fintech card reveal",
+    "creator": "Ritu",
+    "url": "https://kitesmotion.com/?prompt=add-money-flow-with-a-fintech-card-reveal-341525"
+  }
+}

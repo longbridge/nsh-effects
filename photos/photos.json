@@ -1,31 +1,4 @@
 {
-  "bird-yellow-left": {
-    "of": [
-      {
-        "photographer": "Jayanth Muppaneni",
-        "page": "https://unsplash.com/photos/ioH2v0ZJX40",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "bird-yellow-right": {
-    "of": [
-      {
-        "photographer": "Jayanth Muppaneni",
-        "page": "https://unsplash.com/photos/ioH2v0ZJX40",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "bird-yellow-tall": {
-    "of": [
-      {
-        "photographer": "Jayanth Muppaneni",
-        "page": "https://unsplash.com/photos/ioH2v0ZJX40",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
   "card-lines": {
     "of": [
       {
@@ -71,186 +44,6 @@
       }
     ]
   },
-  "pack-ball": {
-    "of": [
-      {
-        "photographer": "Call Me Fred",
-        "page": "https://unsplash.com/photos/LunDXIepBtE",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-dates": {
-    "of": [
-      {
-        "photographer": "Anthony Camp",
-        "page": "https://unsplash.com/photos/X5LAqXehKJo",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-limes": {
-    "of": [
-      {
-        "photographer": "Sai Kumar",
-        "page": "https://unsplash.com/photos/nmOlZbpJThw",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-limes-in-rows": {
-    "of": [
-      {
-        "photographer": "Sai Kumar",
-        "page": "https://unsplash.com/photos/nmOlZbpJThw",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-mangoes": {
-    "of": [
-      {
-        "photographer": "Ruby Lalor",
-        "page": "https://unsplash.com/photos/RctRVcSGXOc",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-mangoes-closer": {
-    "of": [
-      {
-        "photographer": "Ruby Lalor",
-        "page": "https://unsplash.com/photos/RctRVcSGXOc",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-papayas": {
-    "of": [
-      {
-        "photographer": "Waldemar Brandt",
-        "page": "https://unsplash.com/photos/0usDJWVlHX0",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-plums": {
-    "of": [
-      {
-        "photographer": "Yen Vu",
-        "page": "https://unsplash.com/photos/S9VdUbZnuIY",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "roll-stall": {
-    "of": [
-      {
-        "photographer": "Waldemar Brandt",
-        "page": "https://unsplash.com/photos/yTCDs4LBbQs",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-dawn": {
-    "of": [
-      {
-        "photographer": "Bingqi Huang",
-        "page": "https://unsplash.com/photos/NxjtJghBaHM",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-gable": {
-    "of": [
-      {
-        "photographer": "Luke Stackpoole",
-        "page": "https://unsplash.com/photos/By9u0AV2fm4",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-harbour": {
-    "of": [
-      {
-        "photographer": "ovo",
-        "page": "https://unsplash.com/photos/kcmdLJ_SPJo",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-lights": {
-    "of": [
-      {
-        "photographer": "ovo",
-        "page": "https://unsplash.com/photos/kcmdLJ_SPJo",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-rail": {
-    "of": [
-      {
-        "photographer": "David Becker",
-        "page": "https://unsplash.com/photos/vtPFsoqWD9E",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-red": {
-    "of": [
-      {
-        "photographer": "Marianne Gay",
-        "page": "https://unsplash.com/photos/7IqPh1sJU6U",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-reflection": {
-    "of": [
-      {
-        "photographer": "Luke Stackpoole",
-        "page": "https://unsplash.com/photos/By9u0AV2fm4",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-snowfield": {
-    "of": [
-      {
-        "photographer": "Rémi Jacquaint",
-        "page": "https://unsplash.com/photos/fMKxuC5098I",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-surf": {
-    "of": [
-      {
-        "photographer": "David Becker",
-        "page": "https://unsplash.com/photos/TIyafyo4TO0",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-window": {
-    "of": [
-      {
-        "photographer": "Marianne Gay",
-        "page": "https://unsplash.com/photos/7IqPh1sJU6U",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
-  "village-yellow": {
-    "of": [
-      {
-        "photographer": "Luke Stackpoole",
-        "page": "https://unsplash.com/photos/By9u0AV2fm4",
-        "licence": "Unsplash License"
-      }
-    ]
-  },
   "dunes-dusk": {
     "of": [
       {
@@ -271,14 +64,244 @@
     ],
     "changes": "Cropped, and graded to a later evening: a deeper sky, darker and softer sand"
   },
-  "room-rose": {
+  "thing-alarm-clock": {
     "of": [
       {
-        "photographer": "Jake Warren",
-        "page": "https://unsplash.com/photos/HfutStaIBY0",
-        "licence": "Unsplash License"
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Alarm%20clock",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
       }
     ],
-    "changes": "Cropped"
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-camera": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Camera",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-compass": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Compass",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-crystal-ball": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Crystal%20ball",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-duck": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Duck",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-fire": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Fire",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-floppy-disk": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Floppy%20disk",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-die": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Game%20die",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-globe": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Globe%20showing%20europe-africa",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-headphones": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Headphone",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-joystick": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Joystick",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-laptop": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Laptop",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-lemon": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Lemon",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-mirror-ball": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Mirror%20ball",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-movie-camera": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Movie%20camera",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-mushroom": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Mushroom",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-nerd-face": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Nerd%20face",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-radio": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Radio",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-rocket": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Rocket",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-roller-skate": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Roller%20skate",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-sleeping-face": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Sleeping%20face",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-telephone": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Telephone",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-television": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Television",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
+  },
+  "thing-videocassette": {
+    "of": [
+      {
+        "photographer": "Microsoft",
+        "page": "https://github.com/microsoft/fluentui-emoji/tree/main/assets/Videocassette",
+        "licence": "MIT License", "set": { "name": "Fluent Emoji", "page": "https://github.com/microsoft/fluentui-emoji" }
+      }
+    ],
+    "changes": "Enlarged to 512 pixels with its edges kept sharp, and saved as WebP"
   }
 }

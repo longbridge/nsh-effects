@@ -1,0 +1,20 @@
+{
+  "name": "Kinetic grid",
+  "description": "A mesh of fine lines behaves like cloth: it is drawn in around the pointer, lags behind a fast hand and swings back, and a press sends a wave through it.",
+  "goodFor": "Good for opening screens, landing pages and empty states.",
+  "use": "showpiece",
+  "techniques": [
+    "Shader",
+    "Spring"
+  ],
+  "stage": "wide",
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Kinetic grid that bends around the cursor",
+    "creator": "Tinkerdom",
+    "url": "https://kitesmotion.com/?prompt=kinetic-grid-that-bends-around-the-cursor-496132"
+  }
+}

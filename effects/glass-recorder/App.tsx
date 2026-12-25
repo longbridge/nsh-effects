@@ -270,7 +270,13 @@ function said(ms: number) {
 
 type Phase = "ready" | "recording" | "note";
 const clock = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, "0")}`;
-const seconds = (ms: number) => `${Math.round(ms / 1000)} second${Math.round(ms / 1000) === 1 ? "" : "s"}`;
+/** Said as `clock` shows it: whole seconds that have passed. */
+const seconds = (ms: number) => {
+  const count = (n: number, unit: string) => `${n} ${unit}${n === 1 ? "" : "s"}`;
+  const minutes = Math.floor(ms / 60000);
+  const rest = Math.floor(ms / 1000) % 60;
+  return !minutes ? count(rest, "second") : count(minutes, "minute") + (rest ? ` ${count(rest, "second")}` : "");
+};
 
 function createRecorder() {
   const phase = signal<Phase>("ready");
@@ -406,7 +412,7 @@ function createSurface(scale: () => number) {
   let over = false;
   let down = false;
   const soft = { stiffness: 190, damping: 15 };
-  const swell = () => bulge.spring(down ? 1.4 : over ? 0.55 : 0, soft);
+  const swell = () => bulge.spring(down ? 1.4 : over ? 0.95 : 0, soft);
   /** The pointer is at a place of the glass, in points from its corner. */
   const to = (left: number, top: number) => {
     if (reduceMotion()) return;
@@ -474,8 +480,9 @@ function Recorder(props: { state: RecorderState; scale: number; horizon: number;
   const away = s.note.interpolate({ inputRange: [0, 0.35], outputRange: [1, 0], extrapolate: "clamp" });
   const here = s.note.interpolate({ inputRange: [0.35, 0.9], outputRange: [0, 1], extrapolate: "clamp" });
   let resume = false;
-  let glass: ViewRef | undefined;
-  let corner = { x: 0, y: 0 }; // of the glass, in the window
+  /** A finger's place on the glass, which stands in the middle of the window. */
+  const place = (e: { pageX: number; pageY: number }) =>
+    [e.pageX - (windowSize().width - u(WIDTH)) / 2, e.pageY - (windowSize().height - u(HEIGHT)) / 2] as const;
   return (
     <Shader
       testID="recorder"
@@ -492,10 +499,8 @@ function Recorder(props: { state: RecorderState; scale: number; horizon: number;
         testID="glass"
         onMouseMove={(e) => surface.hover(e.position.x, e.position.y)}
         onMouseLeave={surface.out}
-        ref={(view) => (glass = view)}
-        onLayout={() => glass?.measure().then((at) => at && (corner = at.pagePosition))}
-        onTouchStart={(e) => surface.push(e.pageX - corner.x, e.pageY - corner.y)}
-        onTouchMove={(e) => surface.drag(e.pageX - corner.x, e.pageY - corner.y)}
+        onTouchStart={(e) => surface.push(...place(e))}
+        onTouchMove={(e) => surface.drag(...place(e))}
         onTouchEnd={surface.lift}
         onTouchCancel={surface.lift}
         style={{ width: u(WIDTH), height: u(HEIGHT), borderRadius: u(HEIGHT / 2) }}
@@ -625,34 +630,60 @@ function Heading(props: { state: RecorderState; size: number; main: () => ViewRe
 const TALL = { src: "/effects/photos/dunes-dusk-tall.webp", ridge: 0.47, peak: 0.045, aspect: 1400 / 2640 };
 const WIDE = { src: "/effects/photos/dunes-dusk.webp", ridge: 0.47, peak: 0.08, aspect: 1.5 };
 
+/** The width of the longest line of `SAID`, in sizes of its type. */
+const LONGEST = 24.6;
+
 function App() {
   const state = createRecorder();
   let main: ViewRef | undefined;
   const w = () => windowSize().width;
   const h = () => windowSize().height;
   const picture = () => (h() > w() * 1.2 ? TALL : WIDE);
-  // In a low window the glass is all there is.
-  const low = () => h() < 420;
-  const scale = () => Math.min(1.75, (w() - 28) / (WIDTH + (low() ? 40 : 12)), h() / (low() ? 170 : 250));
+  // In a very low window the glass is all there is.
+  const low = () => h() < 250 && !flat();
+  // On a phone that lies on its side everything follows the height instead.
+  const flat = () => h() >= 230 && h() < 480 && w() > h() * 2.1;
+  // Everything follows the width, so that a lower window shows the same scene, less of it above and below.
+  const scale = () => {
+    if (low()) return Math.min((w() - 28) / (WIDTH + 40), h() / 170);
+    if (flat()) return h() * 0.0042;
+    const least = Math.min((w() - 28) / (WIDTH + 12), picture() === TALL ? 1.05 : 0.95);
+    return Math.min(1.75, h() / 200, Math.max(least, w() * 0.00137));
+  };
+  /** The height the scene is laid out for, and how far its top is from the window's. */
+  const full = () => (low() ? h() : flat() ? h() * 1.82 : Math.max(h(), w() * (picture() === TALL ? 2.01 : 0.597)));
+  const above = () => (h() - full()) / 2;
   // The highest dune ends in the upper half of the glass.
-  const ridge = () => h() / 2 - 24 * scale() + picture().peak * h();
-  const height = () => Math.max(w() / picture().aspect, ridge() / picture().ridge, (h() - ridge()) / (1 - picture().ridge));
+  const ridge = () => full() / 2 - 24 * scale() + picture().peak * full();
+  const height = () => Math.max(w() / picture().aspect, ridge() / picture().ridge, (full() - ridge()) / (1 - picture().ridge));
+  // As the glass does; larger for its width where that is small.
+  const size = () => (flat() || low() ? h() * 0.08 : Math.min(34, w() * (h() > w() * 1.2 ? 0.0706 : h() > w() / 1.2 ? 0.0362 : 0.0264)));
+  const room = () => Math.min(w() - 48, 900);
+  /** Over the glass and clear of it, also when the longest line it shows takes two. */
+  const heading = () => {
+    if (flat()) return h() * 0.04;
+    const lines = size() * LONGEST > room() ? 2 : 1;
+    const clear = h() / 2 - (HEIGHT / 2) * scale() - 14 - lines * size() * 1.25;
+    // No farther in a wide, high window, where the glass no longer grows.
+    const far = picture() === TALL ? Math.min(w() * 0.587, 242 * scale()) : w() * 0.164;
+    return Math.max(h() * 0.04, Math.min(clear, h() / 2 - far));
+  };
   return (
     <View style={{ flex: 1, overflow: "hidden", backgroundColor: "#8a4a2c", alignItems: "center" }}>
       <Image
         src={picture().src}
         accessibilityLabel="Orange dunes with long shadows under a deep blue evening sky"
-        style={{ position: "absolute", left: (w() - height() * picture().aspect) / 2, top: ridge() - height() * picture().ridge, width: height() * picture().aspect, height: height() }}
+        style={{ position: "absolute", left: (w() - height() * picture().aspect) / 2, top: above() + ridge() - height() * picture().ridge, width: height() * picture().aspect, height: height() }}
       />
       <If when={!low()}>
-        <View style={{ position: "absolute", top: "14%", left: 24, right: 24, alignItems: "center" }}>
-          <View style={{ maxWidth: 560 }}>
-            <Heading state={state} main={() => main} size={Math.min(34, 24 * Math.sqrt(scale()) + 2)} />
+        <View style={{ position: "absolute", top: heading(), left: 24, right: 24, alignItems: "center" }}>
+          <View style={{ maxWidth: room() }}>
+            <Heading state={state} main={() => main} size={size()} />
           </View>
         </View>
       </If>
       <View style={{ pointerEvents: "box-none", position: "absolute", left: 0, right: 0, top: h() / 2 - (HEIGHT / 2 + PAD) * scale(), alignItems: "center" }}>
-        <Recorder state={state} main={() => main} onMain={(button) => (main = button)} scale={scale()} horizon={(ridge() - h() / 2) / scale()} />
+        <Recorder state={state} main={() => main} onMain={(button) => (main = button)} scale={scale()} horizon={(ridge() - full() / 2) / scale()} />
       </View>
     </View>
   );

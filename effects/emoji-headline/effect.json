@@ -1,0 +1,21 @@
+{
+  "name": "Emoji headline",
+  "description": "The letters of a headline turn into little things under the pointer, and the line makes room for them.",
+  "goodFor": "Good for landing pages, launches and titles.",
+  "use": "showpiece",
+  "techniques": [
+    "Text",
+    "Spring",
+    "Layout"
+  ],
+  "stage": "wide",
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Headline with emoji popping through the letters",
+    "creator": "Joonas Virtanen",
+    "url": "https://kitesmotion.com/?prompt=headline-with-emoji-popping-through-the-letters-485379"
+  }
+}

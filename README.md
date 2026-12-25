@@ -7,9 +7,9 @@ Motion and visual effects written with [Native Shell](https://nsh.dev), shown ru
 - `effects/<id>/` is one effect:
   - `App.tsx`, the whole of it. It imports only `nsh` and `nsh/base`.
   - `effect.json`, what its page says about it.
-  - `still.webp` and `loop.mp4`, its tile, and for a phone effect `stage.webp`, its screen.
+  - `still.webp` and `loop.mp4`, its tile, and for a phone effect `stage.webp`, its screen. A wide effect whose tile is not what its page opens with has its own pictures for there: `stage.webp`, and `stage-tall.webp` for a stage higher than wide; with them `stage-square.webp` for one about as wide as high, `stage-short.webp` for a low phone and `stage-flat.webp` for a phone that lies on its side, each when the scene there is another than the other pictures show.
 - `order.json` is the order on the wall.
-- `photos/` has the photographs the effects share, and `photos.json` who took them: the photographs a picture is made from (`of`) and, where it was more than cropped, what was done to it (`changes`).
+- `photos/` has the photographs the effects share, and `photos.json` who took them: the photographs a picture is made from (`of`) and, where it was more than cropped, what was done to it (`changes`). A picture that is one of a published set also has the set (`set`), which is named once.
 
 ## Try an effect
 
@@ -28,8 +28,8 @@ To run a checkout's effects in the web player, build them with a [Native Shell](
 | `stage` | `phone`, shown in a phone's frame, or `wide` |
 | `platforms` | Where it has been run and looked at |
 | `credit` | `{ "kind": "own" }`, or `inspired` with the `title`, `creator` and `url` of the work, which `App.tsx` names too |
+| `squareTo` | How many times as wide as high a stage may be and still show `stage-square.webp`, when that is more than 1.2: where the effect is laid out as in a square one for longer |
 | `since` | The first Native Shell version it runs on, when it needs a new one |
-| `banner` | `true` for a season's effect that stands first, across the whole row above the others |
 
 `bun run validate` checks all of it.
 
@@ -39,4 +39,4 @@ A push to `main` starts the build of the website, which publishes it (`.github/w
 
 ## License
 
-The code is licensed under [Apache-2.0](LICENSE). The photographs are not: each is under the licence `photos/photos.json` names, by the photographer it names.
+The code is licensed under [Apache-2.0](LICENSE). The photographs are not: each is under the licence `photos/photos.json` names, by the photographer it names. The pictures and letters of the emoji headline have their licences in [THIRD-PARTY.txt](THIRD-PARTY.txt).

@@ -1,0 +1,16 @@
+{
+  "name": "Focus timer",
+  "description": "A ring of sixty dots counts an hour down round dot-matrix digits: each second a wave swells along it, and a finger on the ring sets the time.",
+  "goodFor": "Good for focus sessions, kitchen timers, workouts and anything that ends at a set time.",
+  "use": "product",
+  "category": "Input",
+  "techniques": ["Shader", "Spring", "Drag"],
+  "stage": "wide",
+  "platforms": ["Web"],
+  "credit": {
+    "kind": "inspired",
+    "title": "Focus timer with dotted ring countdown",
+    "creator": "Alamin Hossen",
+    "url": "https://kitesmotion.com/?prompt=focus-timer-with-dotted-ring-countdown-746523"
+  }
+}
