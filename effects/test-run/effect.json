@@ -1,0 +1,22 @@
+{
+  "name": "Test run",
+  "description": "A run of tests as it happens: segments fill file by file, a line draws how fast, three fail, an agent mends them and only those run again.",
+  "goodFor": "Good for builds, checks, imports and anything an agent does in many small steps.",
+  "use": "product",
+  "category": "Data",
+  "techniques": [
+    "Shader",
+    "Text"
+  ],
+  "stage": "wide",
+  "platforms": [
+    "Web"
+  ],
+  "credit": {
+    "kind": "inspired",
+    "title": "Tests visualised",
+    "creator": "shawn",
+    "url": "https://x.com/zzzzshawn/status/2119398278337073555"
+  },
+  "squareTo": 1.28
+}
