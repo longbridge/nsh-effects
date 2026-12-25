@@ -64,6 +64,8 @@ class Frame:
     width: float
     # Areas (left, top, right, bottom) whose views are not shown: what surrounds the thing.
     hide: tuple = ()
+    # Areas (left, top, right, bottom, color) painted over: what one view draws of more than the tile shows.
+    cover: tuple = ()
 
     def area(self):
         """Left, top, width and height, in points."""
@@ -83,6 +85,9 @@ FRAMES = {
     "emoji-headline": Frame("big", (870, 512), (435, 256), 860),
     # Higher than wide, so without a phone's shape round it: the dial and its buttons, without title and alarms.
     "focus-timer": Frame("tall", (480, 731), (240, 263), 405, hide=((0, 0, 480, 78), (0, 455, 480, 731))),
+    # The panel fills the tile, with its first four files: whole, its words would be too small to read. The same margin
+    # all round leaves room for the edge of the fifth, which is painted over.
+    "test-run": Frame("big", (692, 560), (346, 220.3), 632.2, cover=((16, 389, 676, 420, "#1f1f1f"),)),
 }
 # What the pages of the wide effects open with: a window, its pixels for each point, what is hidden and how many
 # seconds after it opened it is taken, for each file. A page fills its stage with the picture and cuts what is over, so the scene has to
@@ -90,6 +95,8 @@ FRAMES = {
 # that follows the width a higher one. The website shows the square picture between 9 to 10 and 6 to 5, the short one
 # between 8 to 15 and 1 to 1, the flat one from 21 to 10 on when the stage is at most 480 points high, else the tall one
 # up to 1 to 1 and the wide one. Words that keep to an edge are hidden where the cut would move them.
+# Where the scene cannot stand in the same place on every stage, the last number makes edges soft upwards and downwards,
+# by so many points: a picture's edge beside the live one's is then not seen.
 # The stages of a phone, a tablet and a desktop as they are, for a scene whose size follows no one side.
 AS_IS = {"stage.webp": ((1280, 764), 1.25), "stage-tall.webp": ((358, 720), 2), "stage-square.webp": ((772, 768), 1.5)}
 STAGES = {
@@ -123,6 +130,15 @@ STAGES = {
         "stage-tall.webp": ((356, 740), 3),
         "stage-short.webp": ((400, 534), 3),
         "stage-flat.webp": ((1000, 300), 3),
+    },
+    # The panel alone, without its words, its button and all it draws: no picture fits every phone, and what is not quite
+    # in its place would be seen twice while the picture goes. They come in with the effect.
+    "test-run": {
+        "stage.webp": ((1900, 700), 2, ((520, 20, 1380, 628), (0, 636, 1900, 700)), 0, 4),
+        "stage-tall.webp": ((360, 722), 3, ((12, 109, 348, 561), (0, 569, 360, 722)), 0, 16),
+        "stage-square.webp": ((772, 858), 2, ((20, 145, 752, 661), (0, 669, 772, 858)), 0, 2),
+        "stage-short.webp": ((328, 524), 3, ((12, 12, 316, 460), (0, 468, 328, 524)), 0, 7),
+        "stage-flat.webp": ((830, 280), 3, ((16, 10, 814, 218), (0, 226, 830, 280)), 0, 6),
     },
 }
 # The time of day it is when an effect that shows it opens: its loop then has the same whenever it is recorded, and
@@ -379,6 +395,21 @@ def top_up(hand):
     hand.wait(0.25)
 
 
+def run_again(hand):
+    # From all green to all green. While the tests are collected little happens: the film leaves that out.
+    hand.away()
+    hand.wait(12.2)
+    hand.press("button=Run again")
+    started = time.monotonic()
+    until = lambda seconds: hand.wait(max(0, started + seconds - time.monotonic()))
+    hand.away()
+    until(2.0)
+    hand.begin()
+    until(11.95)
+    hand.tell()
+    until(12.7)
+
+
 def focus(hand):
     # The dial is built up, a minute more, a pause and on again. Started anew, its seconds change at known moments.
     hand.press("button=Cancel")
@@ -416,6 +447,7 @@ SCENES = {
     "kinetic-grid": weave,
     "emoji-headline": headline,
     "focus-timer": focus,
+    "test-run": run_again,
 }
 
 
@@ -473,6 +505,14 @@ HIDE = """areas => {
 }"""
 
 
+COVER = """areas => {
+    for (const [left, top, right, bottom, color] of areas) {
+        const patch = document.body.appendChild(document.createElement("i"));
+        patch.style.cssText = `position:fixed;left:${left}px;top:${top}px;width:${right - left}px;height:${bottom - top}px;background:${color};z-index:9998;pointer-events:none`;
+    }
+}"""
+
+
 def open_demo(browser, origin, effect, size, scale=2, hide=(), after=1.5, still=False):
     page = browser.new_page(viewport=dict(zip(("width", "height"), size)), device_scale_factor=scale)
     errors = []
@@ -496,13 +536,15 @@ def open_demo(browser, origin, effect, size, scale=2, hide=(), after=1.5, still=
     return page, errors
 
 
-def picture_stage(browser, origin, effect, path, budget, size, scale=2, hide=(), after=1.5):
-    from PIL import Image
+def picture_stage(browser, origin, effect, path, budget, size, scale=2, hide=(), after=1.5, soft=0):
+    from PIL import Image, ImageFilter
 
     page, errors = open_demo(browser, origin, effect, size, scale, hide, after, still=True)
     # What is hidden goes with the page's next frame.
     page.wait_for_timeout(50)
     screen = Image.open(io.BytesIO(page.screenshot())).convert("RGB")
+    if soft:
+        screen = screen.filter(ImageFilter.GaussianBlur((0, soft * scale)))
     page.close()
     if errors:
         raise RuntimeError(f"{effect['id']}: {errors[0]}")
@@ -561,6 +603,7 @@ def record(browser, origin, effect, out, budget):
     if (left < 2 and top < 2) or (left + width > stage[0] - 2 and top + height > stage[1] - 2):
         raise RuntimeError(f"{effect['id']}: the tile shows a corner of the window: make the window larger")
     page, errors = open_demo(browser, origin, effect, stage, scale, view.hide)
+    page.evaluate(COVER, view.cover)
     hand = Hand(page, *stage)
     frames = []
     cdp = page.context.new_cdp_session(page)
