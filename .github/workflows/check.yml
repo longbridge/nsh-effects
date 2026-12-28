@@ -19,7 +19,7 @@ jobs:
       - run: bun test
       - run: bun run validate
 
-  # The website takes the effects from `main` when it is built.
+  # The website takes the effects from `main` when it is built, which native-shell/publisher does.
   publish:
     needs: validate
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
@@ -28,10 +28,10 @@ jobs:
     steps:
       - name: Trigger the Native Shell website publication
         env:
-          GH_TOKEN: ${{ secrets.DOCS_DISPATCH_TOKEN }}
+          GH_TOKEN: ${{ secrets.PUBLISHER_DISPATCH_TOKEN }}
         run: |
           if [ -z "$GH_TOKEN" ]; then
-            echo '::error::Configure DOCS_DISPATCH_TOKEN with Actions: write on longbridge/nsh, then rerun this workflow.'
+            echo '::error::Configure PUBLISHER_DISPATCH_TOKEN with Actions: write on native-shell/publisher, then rerun this workflow.'
             exit 1
           fi
-          gh workflow run website.yml --repo longbridge/nsh --ref main
+          gh workflow run nsh-website.yml --repo native-shell/publisher --ref main
