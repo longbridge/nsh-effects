@@ -1,3 +1,4 @@
 node_modules/
+.nsh/
 .DS_Store
 __pycache__/
