@@ -75,6 +75,37 @@ const HIGHEST = (() => {
   return { inputRange: turns.map((i) => (i / (STEPS - 1)) * FIX), outputRange: turns.map((i) => tops[i]) };
 })();
 
+/** The rate is read this often while it runs, in seconds. */
+const EVERY = 0.075;
+/** A value that stays until the next of the times: what the moment is worked into, once for all pixels. */
+const steps = (first: number, turns: [when: number, value: number][]) => ({
+  inputRange: [-2, ...turns.flatMap(([when]) => [when, when]), END + 1],
+  outputRange: [first, first, ...turns.flatMap(([, value], i) => (i < turns.length - 1 ? [value, value] : [value])), turns[turns.length - 1][1]],
+});
+const NEVER = -99;
+const FAILING: [number, number][] = [...FAILS.map((when, i): [number, number] => [when, i + 1]), ...MENDED.map((when, i): [number, number] => [when, 2 - i])];
+const READINGS = Array.from({ length: Math.ceil(PASSED / EVERY) + 3 }, (_, i): [number, number, number] => {
+  const read = (slot: number) => {
+    const [curve, way] = i * EVERY < FIX ? [CURVE, (slot * EVERY) / FIX] : [TAIL, (slot * EVERY - AGAIN) / (PASSED - AGAIN)];
+    const x = Math.min(1, Math.max(0, way)) * (curve.length - 1);
+    const k = Math.min(curve.length - 2, Math.floor(x));
+    return Math.floor(curve[k] + (curve[k + 1] - curve[k]) * (x - k) + 0.5);
+  };
+  return [i * EVERY, read(i), read(i - 1)];
+});
+// The second run has a line of its own, which the rate is read from as soon as the first ends.
+READINGS.splice(Math.ceil(FIX / EVERY), 0, [FIX, 0, 0]);
+/** How many are done and when the last was; how many are failing, how many were before, and when that changed; the rate, now and before. */
+const NOW = {
+  done: steps(0, SORTED.map((when, i) => [when, i + 1])),
+  last: steps(NEVER, SORTED.map((when) => [when, when])),
+  failing: steps(0, FAILING),
+  before: steps(0, FAILING.map(([when], i) => [when, i ? FAILING[i - 1][1] : 0])),
+  turned: steps(NEVER, FAILING.map(([when]) => [when, when])),
+  rate: steps(0, READINGS.map(([when, now]) => [when, now])),
+  rateBefore: steps(0, READINGS.map(([when, , before]) => [when, before])),
+};
+
 type Four = [number, number, number, number];
 /** Numbers as a shader's list takes them: by fours. */
 const fours = (list: number[]): Four[] => Array.from({ length: Math.ceil(list.length / 4) }, (_, i) => [0, 1, 2, 3].map((k) => list[i * 4 + k] ?? 0) as Four);
@@ -140,6 +171,9 @@ const pen = new OffscreenCanvas(1, 1).getContext("2d")!;
 const wide = (words: string, font: FontName) => ((pen.font = fonts[font]), pen.measureText(words).width);
 
 const TITLES = ["Collecting tests", "Running tests", "Fixing 3 failing tests", "Rerunning 3 tests", "All tests passed"];
+/** The lines that become the next one: when, up or down, and how many letters stay at their beginning and their end. */
+const LINES = ["title0", "title1", "title2", "title3", "title4", "fixing", "fixed", "reading", "file"];
+const TURNS: Four[] = [[0, 1, 0, 9], [FIX, 1, 0, 9], [AGAIN, -1, 0, 6], [PASSED, 1, 0, 0], [0, 0, 0, 0], [PASSED, 1, 3, 14], [0, 0, 0, 0], [FOUND, 1, 0, 0]];
 const FIGURES = "0123456789.s/";
 const LETTERS = 24;
 
@@ -220,7 +254,8 @@ function createSheet(place: Place) {
 
   return {
     uniforms: {
-      ...Object.fromEntries(Object.entries(strips).map(([id, strip]) => [id, strip.box])),
+      ...Object.fromEntries(Object.entries(strips).filter(([id]) => !LINES.includes(id)).map(([id, strip]) => [id, strip.box])),
+      lines: LINES.map((id) => strips[id].box),
       cells: ["clock", "count", "little", "mono"].map((id) => strips[id].cell!) as Four,
       edges: fours([...TITLES.flatMap((words) => edges(words, "title")), ...edges("Fixing cart.test.tsx", "name"), ...edges("Fixed cart.test.tsx", "name"), ...edges(strips.reading.words, "code"), ...edges(strips.file.words, "code")]),
       letters: fours([...TITLES.map((words) => words.length), 20, 19, strips.reading.words.length, strips.file.words.length]),
@@ -248,6 +283,9 @@ function createSheet(place: Place) {
 // The panel, for one moment
 
 const RUN = /* wgsl */ `
+// Without a graphics card a processor draws this: it takes every branch for every pixel, and first compiles each call
+// where it stands. So one loop writes all the words, what is one number for the whole panel comes in worked out, and
+// no function takes a copy of the uniforms (\`let u = uniforms\` copies every list in them).
 struct Uniforms {
   /** The moment, in seconds from the start of the run. */
   at: f32,
@@ -255,23 +293,32 @@ struct Uniforms {
   calm: f32,
   /** The most tests a second so far. */
   top: f32,
+  /** When the count of failing tests last changed. */
+  turned: f32,
+  /** How many tests are done, and when the last one was; how many are failing, and were before. */
+  tally: vec4f,
+  /** Tests a second as they are read, now and before. */
+  pace: vec2f,
   unit: f32,
   main: f32, plot: f32, card: f32, tail: f32, stacked: f32,
   /** The rows: left, the first one's middle, right; the segments' left and pitch. */
   row: vec3f, bar: vec2f,
   typed: vec2f,
   cells: vec4f,
-  title0: vec4f, title1: vec4f, title2: vec4f, title3: vec4f, title4: vec4f,
   clock: vec4f, count: vec4f, little: vec4f, mono: vec4f,
   passed: vec4f, failed: vec4f, tests: vec4f, run: vec4f, rerun: vec4f, peak: vec4f, broken: vec4f,
-  fixing: vec4f, fixed: vec4f, reading: vec4f, file: vec4f, more: vec4f, less: vec4f,
+  more: vec4f, less: vec4f,
+  /** The lines that become the next one, how many letters each has, where those begin, and how each turns into the next. */
+  lines: array<vec4f, 9>,
   letters: array<vec4f, 3>,
   edges: array<vec4f, 54>,
-  /** When each test is done, file by file, and in order. */
+  turns: array<vec4f, 8>,
+  /** The files: their first test, how many, when they begin and end. When each test is done. */
+  files: array<vec4f, 6>,
   done: array<vec4f, 37>,
-  sorted: array<vec4f, 37>,
-  curve: array<vec4f, ${STEPS / 4}>,
-  again: array<vec4f, 16>,
+  /** Both runs' lines, one after the other. */
+  curve: array<vec4f, ${(STEPS + 64) / 4}>,
+  uprights: array<vec4f, 6>,
 }
 
 const FIX = ${FIX};
@@ -280,11 +327,8 @@ const AGAIN = ${AGAIN};
 const PASSED = ${PASSED};
 const PACE = ${PACE};
 const TAU = 6.2831853;
-const FAILS = vec3f(${FAILS.map((v) => v.toFixed(4)).join(", ")});
+const FAILED = ${FAILS[0].toFixed(4)};
 const MENDED = vec3f(${MENDED.join(", ")});
-const COUNTS = array<i32, 6>(${FILES.map((f) => f.done.length).join(", ")});
-const FIRST = array<i32, 6>(${FIRST.join(", ")});
-const FROM = array<f32, 6>(${FILES.map((f) => second(f.from).toFixed(4)).join(", ")});
 
 const GROUND = vec3f(${(31 / 255).toFixed(4)});
 const GREEN = vec3f(0.161, 0.894, 0.388);
@@ -303,158 +347,168 @@ fn pixel() -> f32 { return 1.0 / (uniforms.unit * nsh.scale); }
 fn cover(d: f32, blur: f32) -> f32 { let e = max(pixel() * 0.5, blur); return 1.0 - smoothstep(-e, e, d); }
 fn box(p: vec2f, half: vec2f, r: f32) -> f32 { let q = abs(p) - half + r; return length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - r; }
 fn stick(p: vec2f, a: vec2f, b: vec2f) -> f32 { let d = b - a; return distance(p, a + d * clamp(dot(p - a, d) / max(dot(d, d), 1e-6), 0.0, 1.0)); }
+/** The nearest whole pixel. */
+fn sharp(v: f32) -> f32 { let k = uniforms.unit * nsh.scale; return round(v * k) / k; }
 
-// ---- letters
+// ---- writing: a line says what stands where, and \`written\` is the only place that reads the sheet
 
-fn sheet(p: vec2f) -> f32 { return sample_content(p * uniforms.unit / nsh.size).a; }
-fn sharp(p: vec2f) -> vec2f { let k = uniforms.unit * nsh.scale; return round(p * k) / k; }
+/** A strip of the sheet or a part of it, coming into focus. */
+const PART = 1;
+/** A whole number that ends at x. */
+const NUMBER = 2;
+/** Seconds with their tenths, that end at x. */
+const SECONDS = 3;
+/** One of \`lines\` that becomes the next. */
+const TURN = 4;
 
-/** The part of a strip between two of its points, seen at q from its corner, out of focus by blur points. */
-fn cut(strip: vec4f, a: f32, b: f32, q: vec2f, blur: f32) -> f32 {
-  if (q.x < a - blur * 2.0 || q.x > b + blur * 2.0 || q.y < -blur * 2.0 || q.y > strip.w + blur * 2.0) { return 0.0; }
-  if (blur < 0.08) {
-    if (q.x < a || q.x >= b || q.y < 0.0 || q.y > strip.w) { return 0.0; }
-    return sheet(strip.xy + q);
-  }
-  var ink = 0.0;
-  for (var i = 0; i < 12; i++) {
-    let r = sqrt((f32(i) + 0.5) / 12.0) * blur * 1.7;
-    let o = q + vec2f(cos(f32(i) * 2.4), sin(f32(i) * 2.4)) * r;
-    if (o.x >= a && o.x < b && o.y >= 0.0 && o.y <= strip.w) { ink += sheet(strip.xy + o); }
-  }
-  return ink / 12.0;
+struct Line {
+  kind: i32,
+  strip: vec4f,
+  x: f32,
+  base: f32,
+  /** The part of the strip. */
+  a: f32, b: f32,
+  /** How far it has come, which it is also as strong as; for seconds how fast they go, 0 when they stand. */
+  v: f32,
+  /** The number and the one before it, the seconds, or which of \`lines\`. */
+  n: f32, was: f32,
+  /** A figure's width, and the point's as a share of it. */
+  cell: f32, narrow: f32,
+  ink: vec3f,
+  much: f32,
 }
 
-/** Words on a line that begin at x. */
-fn words(p: vec2f, x: f32, base: f32, strip: vec4f) -> f32 {
-  return cut(strip, 0.0, strip.z, p - sharp(vec2f(x, base - strip.w * 0.7333)), 0.0);
+fn strip(at: vec4f, x: f32, base: f32, ink: vec3f, v: f32) -> Line { return Line(PART, at, x, base, 0.0, at.z, v, 0.0, 0.0, 0.0, 0.0, ink, 1.0); }
+/** One figure, which stands. */
+fn sign(at: vec4f, x: f32, base: f32, ink: vec3f, cell: f32, which: f32) -> Line { return Line(PART, at, x, base, which * cell, which * cell + cell, 1.0, 0.0, 0.0, 0.0, 0.0, ink, 1.0); }
+/** What the canvas has drawn in its own place. */
+fn drawn(ink: f32, much: f32) -> Line {
+  let size = nsh.size / uniforms.unit;
+  return Line(PART, vec4f(0.0, 0.0, size), 0.0, size.y * 0.7333, 0.0, size.x, 1.0, 0.0, 0.0, 0.0, 0.0, gray(ink), much);
 }
-/** The same, coming into focus. */
-fn come(p: vec2f, x: f32, base: f32, strip: vec4f, v: f32) -> f32 {
-  if (v <= 0.0) { return 0.0; }
-  return cut(strip, 0.0, strip.z, p - sharp(vec2f(x, base - strip.w * 0.7333)) - vec2f(0.0, 4.0 * (1.0 - v)), 2.0 * (1.0 - v)) * v;
+fn number(at: vec4f, right: f32, base: f32, ink: vec3f, cell: f32, n: f32, was: f32, v: f32) -> Line {
+  return Line(NUMBER, at, right, base, 0.0, 0.0, select(v, 1.0, uniforms.calm > 0.5), n, was, cell, 1.0, ink, 1.0);
 }
-
-/** One figure that gives way to another: up and out of focus for a larger one, down for a smaller. */
-fn figure(q: vec2f, strip: vec4f, cell: f32, old: i32, new_: i32, v: f32, way: f32) -> f32 {
-  if (q.x < -3.0 || q.x > cell + 3.0) { return 0.0; }
-  var ink = 0.0;
-  if (old == new_ || v >= 1.0) {
-    if (new_ >= 0) { let a = f32(new_) * cell; ink = cut(strip, a, a + cell, q + vec2f(a, 0.0), 0.0); }
-    return ink;
-  }
-  let far = strip.w * 0.3 * way;
-  if (old >= 0) { let a = f32(old) * cell; ink += cut(strip, a, a + cell, q + vec2f(a, far * v), 1.6 * v) * (1.0 - v); }
-  if (new_ >= 0) { let a = f32(new_) * cell; ink += cut(strip, a, a + cell, q + vec2f(a, -far * (1.0 - v)), 1.6 * (1.0 - v)) * v; }
-  return ink;
+fn seconds(at: vec4f, right: f32, base: f32, ink: vec3f, cell: f32, time: f32, speed: f32, narrow: f32) -> Line {
+  return Line(SECONDS, at, right, base, 0.0, 0.0, speed, time, 0.0, cell, narrow, ink, 1.0);
 }
+fn turn(which: f32, x: f32, base: f32, ink: vec3f) -> Line { return Line(TURN, vec4f(0.0), x, base, 0.0, 0.0, 1.0, which, 0.0, 0.0, 0.0, ink, 1.0); }
 
-fn digitsOf(n: i32) -> i32 { return select(select(1, 2, n > 9), 3, n > 99); }
-
-/** A whole number that ends at \`right\`. */
-fn number(p: vec2f, right: f32, base: f32, strip: vec4f, cell: f32, n: i32, was: i32, v: f32) -> f32 {
-  let from_ = sharp(vec2f(right, base - strip.w * 0.7333));
-  let q = p - from_;
-  if (q.x > 3.0 || q.x < -cell * 3.0 - 3.0 || q.y < -6.0 || q.y > strip.w + 6.0) { return 0.0; }
-  var ink = 0.0;
-  var ten = 1;
-  for (var j = 0; j < 3; j++) {
-    let new_ = select(-1, (n / ten) % 10, n >= ten || j == 0);
-    let old = select(-1, (was / ten) % 10, was >= ten || j == 0);
-    ink += figure(q + vec2f(cell * f32(j + 1), 0.0), strip, cell, old, new_, v, select(-1.0, 1.0, n >= was));
-    ten *= 10;
-  }
-  return min(ink, 1.0);
-}
-
-fn mark(p: vec2f, x: f32, base: f32, strip: vec4f, cell: f32, which: i32) -> f32 {
-  let q = p - sharp(vec2f(x, base - strip.w * 0.7333));
-  let a = f32(which) * cell;
-  return cut(strip, a, a + cell, q + vec2f(a, 0.0), 0.0);
-}
-
-/** Seconds with their tenths, ending at \`right\`; \`speed\` is how fast they go, 0 when they stand. */
-fn seconds(p: vec2f, right: f32, base: f32, strip: vec4f, cell: f32, time: f32, speed: f32, narrow: f32) -> f32 {
-  if (p.x > right + 2.0 || p.x < right - cell * 6.0 || abs(p.y - base + 5.0) > 18.0) { return 0.0; }
-  let n = i32(floor(time * 10.0 + 0.001));
-  let v = select(clamp(fract(time * 10.0 + 0.001) / (speed * 10.0) / 0.036, 0.0, 1.0), 1.0, speed <= 0.0 || n == 0 || uniforms.calm > 0.5);
-  let was = max(n - 1, 0);
-  let point = cell * narrow;
-  var ink = mark(p, right - cell, base, strip, cell, 11);
-  ink += number(p, right - cell, base, strip, cell, n % 10, was % 10, v) * step(right - cell * 2.0 - 2.0, p.x);
-  ink += mark(p, right - cell * 2.0 - (cell + point) * 0.5, base, strip, cell, 10);
-  if (p.x < right - cell * 2.0 - point + 1.0) { ink += number(p, right - cell * 2.0 - point, base, strip, cell, n / 10, was / 10, v); }
-  return min(ink, 1.0);
-}
-
-fn edge(line: i32, k: i32) -> f32 { let i = line * ${LETTERS} + k; return uniforms.edges[i / 4][i % 4]; }
 fn lettersOf(line: i32) -> i32 { return i32(uniforms.letters[line / 4][line % 4]); }
+fn edge(i: i32) -> f32 { return uniforms.edges[i / 4][i % 4]; }
 
-/** A line that becomes another. The letters both begin or end with stay, or slide to their new place; the others go one by one. */
-fn morph(q: vec2f, a: i32, from_: vec4f, b: i32, to_: vec4f, keepFirst: i32, keepLast: i32, when: f32, way: f32, step_: f32) -> f32 {
-  let s = uniforms.at - when;
-  if (s <= 0.0) { return cut(from_, 0.0, from_.z, q, 0.0); }
-  if (s >= 0.7 || uniforms.calm > 0.5) { return cut(to_, 0.0, to_.z, q, 0.0); }
-  let na = lettersOf(a); let nb = lettersOf(b);
-  var ink = 0.0;
-  if (keepFirst > 0) { ink += cut(to_, 0.0, edge(b, keepFirst), q, 0.0); }
-  if (keepLast > 0) {
-    let ea = edge(a, na - keepLast); let eb = edge(b, nb - keepLast);
-    let x = mix(ea, eb, out(clamp(s / 0.26, 0.0, 1.0)));
-    ink += cut(to_, eb, to_.z, q + vec2f(eb - x, 0.0), 0.0);
+/** The figure for the ones, tens or hundreds; none before the first. */
+fn figure(n: i32, ten: i32) -> i32 { return select(-1, (n / ten) % 10, n >= ten || ten == 1); }
+
+fn written(p: vec2f, l: Line) -> f32 {
+  var kind = l.kind;
+  var at = l.strip;
+  var a = l.a; var b = l.b;
+  var focus = l.v;
+
+  // Letter by letter: those both lines begin or end with stay, or slide to their new place; the others go one by one.
+  let line = i32(l.n);
+  let how = uniforms.turns[clamp(line, 0, 7)];
+  let gone = uniforms.at - how.x;
+  let keep = i32(how.z);
+  var old = 0; var new_ = 0;
+  if (kind == TURN) {
+    if (gone > 0.0 && gone < 0.7 && uniforms.calm < 0.5) {
+      old = lettersOf(line); new_ = lettersOf(line + 1);
+      at = uniforms.lines[line];
+    } else {
+      kind = PART;
+      at = uniforms.lines[line + select(0, 1, gone > 0.0)];
+      b = at.z;
+      focus = 1.0;
+    }
   }
-  let far = 7.0 * way;
-  for (var i = keepFirst; i < max(na, nb) - keepLast; i++) {
-    let turn = f32(i - keepFirst) * step_;
-    if (i < na - keepLast) {
-      let v = clamp((s - 0.03 - turn) / 0.1, 0.0, 1.0);
-      if (v < 1.0) { ink += cut(from_, edge(a, i), select(edge(a, i + 1), from_.z, i == na - 1), q + vec2f(0.0, far * v), 2.2 * v) * (1.0 - v); }
+  let left_ = old - i32(how.w); let right_ = new_ - i32(how.w);
+
+  // Figure by figure: \`s\`, the tenth, the point, and the whole number from its end.
+  let n10 = floor(l.n * 10.0 + 0.001);
+  var n = i32(l.n); var was = i32(l.was);
+  var tenth = 0; var tenthWas = 0;
+  var stops = vec3f(0.0, 0.0, l.x);
+  if (kind == SECONDS) {
+    let m = i32(n10); let before = max(m - 1, 0);
+    n = m / 10; was = before / 10; tenth = m % 10; tenthWas = before % 10;
+    focus = select(clamp(fract(l.n * 10.0 + 0.001) / (l.v * 10.0) / 0.036, 0.0, 1.0), 1.0, l.v <= 0.0 || m == 0 || uniforms.calm > 0.5);
+    stops = l.x - l.cell * vec3f(1.0, 2.0 + (1.0 + l.narrow) * 0.5, 2.0 + l.narrow);
+  }
+  stops = vec3f(sharp(stops.x), sharp(stops.y), sharp(stops.z));
+
+  let q = p - vec2f(sharp(l.x), sharp(l.base - at.w * 0.7333));
+  var i = 1; var end_ = 2;
+  if (kind == NUMBER) { i = 6; end_ = 12; }
+  if (kind == SECONDS) { i = 0; end_ = 12; }
+  if (kind == TURN) { i = 0; end_ = 4 + 2 * (max(left_, right_) - keep); }
+
+  var ink = 0.0;
+  for (; i < end_; i++) {
+    // What goes, and what comes in its place.
+    let comes = (i & 1) == 1;
+    var o = q;
+    var blur = 0.0; var much = 1.0;
+    // How far it is from where it stands: 1 is out of sight.
+    var off = 0.0;
+    var far = 0.0; var haze = 0.0;
+    if (kind == PART) {
+      o.x += a;
+      off = 1.0 - focus; far = 4.0; haze = 2.0;
+    } else if (kind == TURN) {
+      let j = i / 2 - 2 + keep;
+      let to_ = (line + 1) * ${LETTERS};
+      let of_ = select(line * ${LETTERS}, to_, comes);
+      var e = vec2i(of_ + j, of_ + j + 1);
+      if (i == 1) { e = vec2i(to_, to_ + keep); }
+      if (i == 3) { e = vec2i(to_ + right_, line * ${LETTERS} + left_); }
+      a = edge(e.x); b = edge(e.y);
+      at = select(uniforms.lines[line], uniforms.lines[line + 1], comes);
+      if (i < 4) {
+        much = select(0.0, 1.0, comes && select(i32(how.w), keep, i == 1) > 0);
+        if (i == 3) { o.x += a - mix(b, a, out(clamp(gone / 0.26, 0.0, 1.0))); b = at.z; }
+      } else {
+        let v = clamp((gone - 0.03 - f32(j - keep) * select(0.01, 0.006, line == 7)) / 0.1, 0.0, 1.0);
+        off = select(v, 1.0 - v, comes);
+        far = select(-7.0, 7.0, comes) * how.y; haze = 2.2;
+        if (j == select(old, new_, comes) - 1) { b = at.z; }
+        if (j >= select(left_, right_, comes)) { much = 0.0; }
+      }
+    } else {
+      let j = i / 2;
+      let ten = select(select(1, 10, j == 4), 100, j == 5);
+      var d = vec2i(figure(was, ten), figure(n, ten));
+      let larger = select(tenth >= tenthWas, n >= was, j > 1);
+      var left = stops.z - l.cell * f32(j - 2);
+      if (j == 0) { d = vec2i(11); left = stops.x; }
+      if (j == 1) { d = vec2i(tenthWas, tenth); left = stops.x - l.cell; }
+      if (j == 2) { d = vec2i(10); left = stops.y; }
+      let v = select(focus, 1.0, d.x == d.y || focus >= 1.0);
+      let which = select(d.x, d.y, comes);
+      let x = p.x - left;
+      a = f32(which) * l.cell; b = a + l.cell;
+      o.x = x + a;
+      // Up and out of focus for a larger one, down for a smaller.
+      off = select(v, 1.0 - v, comes);
+      far = select(-0.3, 0.3, comes == larger) * at.w; haze = 1.6;
+      if (which < 0 || x < -3.0 || x > l.cell + 3.0 || q.y < -6.0 || q.y > at.w + 6.0) { much = 0.0; }
     }
-    if (i < nb - keepLast) {
-      let v = clamp((s - 0.03 - turn) / 0.1, 0.0, 1.0);
-      if (v > 0.0) { ink += cut(to_, edge(b, i), select(edge(b, i + 1), to_.z, i == nb - 1), q - vec2f(0.0, far * (1.0 - v)), 2.2 * (1.0 - v)) * v; }
+    o.y -= far * off;
+    blur = haze * off;
+    much *= 1.0 - off;
+    let r = blur * 2.0;
+    if (much <= 0.0 || o.x < a - r || o.x > b + r || o.y < -r || o.y > at.w + r) { continue; }
+    let taps = select(12, 1, blur < 0.08);
+    var got = 0.0;
+    for (var t = 0; t < taps; t++) {
+      var s = o;
+      if (taps > 1) { s += vec2f(cos(f32(t) * 2.4), sin(f32(t) * 2.4)) * sqrt((f32(t) + 0.5) / 12.0) * blur * 1.7; }
+      if (s.x >= a && s.x < b && s.y >= 0.0 && s.y <= at.w) { got += sample_content((at.xy + s) * uniforms.unit / nsh.size).a; }
     }
+    ink += got / f32(taps) * much;
   }
   return min(ink, 1.0);
-}
-
-// ---- what has happened
-
-fn doneAt(i: i32) -> f32 { return uniforms.done[i / 4][i % 4]; }
-fn sortedAt(i: i32) -> f32 { return uniforms.sorted[i / 4][i % 4]; }
-/** How many tests are done. */
-fn finished() -> i32 {
-  var low = 0; var high = 145;
-  for (var i = 0; i < 8; i++) {
-    if (low >= high) { break; }
-    let mid = (low + high) / 2;
-    if (sortedAt(mid) <= uniforms.at) { low = mid + 1; } else { high = mid; }
-  }
-  return low;
-}
-fn past(times: vec3f) -> i32 { let v = step(times, vec3f(uniforms.at)); return i32(v.x + v.y + v.z + 0.5); }
-/** Seconds since the last of them that has come. */
-fn last(times: vec3f) -> f32 {
-  let d = uniforms.at - times;
-  return min(select(99.0, d.x, d.x >= 0.0), min(select(99.0, d.y, d.y >= 0.0), select(99.0, d.z, d.z >= 0.0)));
-}
-/** Tests a second, and in the second run. */
-fn rate(when: f32) -> f32 {
-  let x = clamp(when / FIX, 0.0, 1.0) * ${(STEPS - 1).toFixed(1)};
-  let i = min(i32(x), ${STEPS - 2});
-  return mix(uniforms.curve[i / 4][i % 4], uniforms.curve[(i + 1) / 4][(i + 1) % 4], x - f32(i));
-}
-fn rateAgain(when: f32) -> f32 {
-  let x = clamp((when - AGAIN) / (PASSED - AGAIN), 0.0, 1.0) * 63.0;
-  let i = min(i32(x), 62);
-  return mix(uniforms.again[i / 4][i % 4], uniforms.again[(i + 1) / 4][(i + 1) % 4], x - f32(i));
-}
-fn clockNow() -> f32 {
-  return clamp(uniforms.at, 0.0, FIX) * PACE + clamp(uniforms.at - AGAIN, 0.0, PASSED - AGAIN) * 0.57;
-}
-fn speed() -> f32 {
-  let t = uniforms.at;
-  return select(select(0.0, 0.57, t > AGAIN && t < PASSED), PACE, t > 0.0 && t < FIX);
 }
 
 // ---- the icon
@@ -500,129 +554,138 @@ struct Axis {
   head: f32,
 }
 fn axis() -> Axis {
-  let u = uniforms;
   let fix = out(since(FIX + 0.03, 0.4)); let again = out(since(AGAIN + 0.05, 0.4));
-  let run = u.main - u.card * fix - u.tail * again;
-  let card = min(run + u.card, u.main);
-  var head = clamp(u.at / FIX, 0.0, 1.0) * run;
-  if (u.at > FIX) { head = u.main; }
-  if (u.at > AGAIN) { head = mix(card, u.main, unlerp(AGAIN, PASSED, u.at)); }
+  let run = uniforms.main - uniforms.card * fix - uniforms.tail * again;
+  let card = min(run + uniforms.card, uniforms.main);
+  var head = clamp(uniforms.at / FIX, 0.0, 1.0) * run;
+  if (uniforms.at > FIX) { head = uniforms.main; }
+  if (uniforms.at > AGAIN) { head = mix(card, uniforms.main, unlerp(AGAIN, PASSED, uniforms.at)); }
   return Axis(run, card, head);
 }
-/** How high the line is, in points. */
+/** How high the line is, in points: tests a second, and those of the second run. */
 fn high(x: f32, a: Axis) -> f32 {
-  if (x <= a.run) { return rate(x / a.run * FIX) * 47.0 / uniforms.top; }
-  if (x <= a.card || a.card >= uniforms.main - 0.5) { return 0.0; }
-  return rateAgain(mix(AGAIN, PASSED, (x - a.card) / (uniforms.main - a.card))) * 47.0 / uniforms.top;
+  let first = x <= a.run;
+  if (!first && (x <= a.card || a.card >= uniforms.main - 0.5)) { return 0.0; }
+  let way = clamp(select((x - a.card) / (uniforms.main - a.card), x / a.run, first), 0.0, 1.0) * select(63.0, ${(STEPS - 1).toFixed(1)}, first);
+  let k = min(i32(way), select(62, ${STEPS - 2}, first));
+  let i = k + select(${STEPS}, 0, first);
+  return mix(uniforms.curve[i / 4][i % 4], uniforms.curve[(i + 1) / 4][(i + 1) % 4], way - f32(k)) * 47.0 / uniforms.top;
 }
-/** An order in which the squares of four by four fill up. */
-fn order(at: vec2i) -> f32 {
-  let o = array<f32, 16>(0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
-  return (o[(at.y & 3) * 4 + (at.x & 3)] + 0.5) / 16.0;
-}
+/** Dots, which fill up squares of four by four in an order that spreads them. */
 fn grain(q: vec2f, level: f32) -> f32 {
   let n = floor(q * 0.5);
   let f = q * 0.5 - n;
-  return select(0.0, 1.0, order(vec2i(n)) < level && f.x < 0.5 && f.y < 0.5);
-}
-/** An upright with a head: a test that failed, or passed in the end. */
-fn upright(c: vec3f, q: vec2f, x: f32, tint: vec3f, v: f32) -> vec3f {
-  let at = sharp(vec2f(x, 0.0)).x;
-  let d = abs(q.x - at);
-  if (v <= 0.0 || d > 12.0) { return c; }
-  var r = c;
-  let low = 10.0 + (${PLOT}.0 - 10.0) * out(v);
-  let inside = step(9.8, q.y) * step(q.y, low);
-  r += tint * 0.05 * exp(-d * d / 7.0) * inside * v;
-  let head = max(d, abs(q.y - 7.5));
-  r += tint * 0.17 * exp(-dot(vec2f(d, q.y - 7.5), vec2f(d, q.y - 7.5)) / 12.0) * v;
-  r = mix(r, tint, 0.52 * cover(d - 0.5, 0.0) * inside);
-  return mix(r, tint, cover(head - 1.5, 0.0) * v);
+  let y = i32(n.y);
+  let z = i32(n.x) ^ y;
+  let order = (z & 1) * 8 + (y & 1) * 4 + (z & 2) + ((y & 2) >> 1);
+  return select(0.0, 1.0, (f32(order) + 0.5) / 16.0 < level && f.x < 0.5 && f.y < 0.5);
 }
 
 fn plot(p: vec2f) -> vec3f {
-  let u = uniforms;
-  let q = p - vec2f(0.0, u.plot);
+  let q = p - vec2f(0.0, uniforms.plot);
   let high_ = ${PLOT}.0;
-  let shape = cover(box(q - vec2f(u.main, high_) * 0.5, vec2f(u.main, high_) * 0.5, 8.0), 0.0);
   let a = axis();
-  var c = gray(40.0);
   let base = high_ - 0.75;
-  let line = base - high(q.x, a);
-  let drawn = q.x <= a.head;
-  c = mix(c, gray(65.0), step(high_ - 1.0, q.y));
 
-  // The mending, a stretch of the same time.
-  let mending = u.at > FIX && q.x > a.run && q.x < a.card;
-  if (mending) {
-    let beat = select(0.0, 1.0 - pulse(u.at - FOUND), u.at < AGAIN);
-    c = gray(49.0 + 7.0 * beat);
-    c = mix(c, gray(76.0), grain(q - vec2f(a.run + 2.0, 0.0), 0.02 + 0.6 * smoothstep(0.05, 0.95, q.y / high_)));
-  } else if (drawn && q.y > line) {
-    let depth = (q.y - line) / max(base - line, 1.0);
-    c = mix(c, gray(121.0), grain(q, mix(0.52, 0.1, depth)) * step(line + 2.0, q.y) * step(q.y, base - 2.0));
+  // The line: how far away it is, over the points near this one; how high it is here, and at its end.
+  var d = 99.0; var line = base; var tip = base;
+  if (q.x < a.head + 14.0) {
+    var before = vec2f(0.0);
+    for (var i = 0; i < 10; i++) {
+      let x = select(min(q.x - 3.0 + f32(i) * 0.75, a.head), a.head, i == 9);
+      let here = vec2f(x, base - high(x, a));
+      if (i == 9) { tip = here.y; }
+      else if (i > 0) { d = min(d, stick(q, before, here)); }
+      if (i == 4) { line = here.y; }
+      before = here;
+    }
   }
-  if (u.at > FIX) {
-    let sides = min(abs(q.x - a.run - 0.5), select(99.0, abs(q.x - a.card + 0.5), a.card < u.main - 1.0));
+
+  let shown = q.x <= a.head;
+  var c = mix(gray(40.0), gray(65.0), step(high_ - 1.0, q.y));
+  // The mending, a stretch of the same time.
+  let mending = uniforms.at > FIX && q.x > a.run && q.x < a.card;
+  let depth = (q.y - line) / max(base - line, 1.0);
+  var level = mix(0.52, 0.1, depth) * select(0.0, 1.0, shown && q.y > line && q.y >= line + 2.0 && q.y <= base - 2.0);
+  if (mending) {
+    c = gray(49.0 + 7.0 * select(0.0, 1.0 - pulse(uniforms.at - FOUND), uniforms.at < AGAIN));
+    level = 0.02 + 0.6 * smoothstep(0.05, 0.95, q.y / high_);
+  }
+  c = mix(c, gray(select(121.0, 76.0, mending)), grain(q - vec2f(select(0.0, a.run + 2.0, mending), 0.0), level));
+  if (uniforms.at > FIX) {
+    let sides = min(abs(q.x - a.run - 0.5), select(99.0, abs(q.x - a.card + 0.5), a.card < uniforms.main - 1.0));
     c = mix(c, gray(96.0), cover(sides - 0.5, 0.0) * step(fract(q.y / 3.5), 0.5));
   }
 
-  // The line, over the points near this one.
   if (q.x < a.head + 14.0) {
-    var d = 99.0;
-    let x0 = min(q.x - 3.0, a.head);
-    var before = vec2f(x0, base - high(x0, a));
-    for (var i = 1; i <= 8; i++) {
-      let x = min(q.x - 3.0 + f32(i) * 0.75, a.head);
-      let here = vec2f(x, base - high(x, a));
-      d = min(d, stick(q, before, here));
-      before = here;
-    }
-    let glow = min(d, abs(q.y - base + high(min(q.x, a.head), a)));
-    if (drawn) { c += vec3f(0.15) * exp(-glow * glow / 14.0); }
-    let dot_ = distance(q, vec2f(a.head, base - high(a.head, a)));
+    let glow = min(d, abs(q.y - line));
+    if (shown) { c += vec3f(0.15) * exp(-glow * glow / 14.0); }
+    let dot_ = distance(q, vec2f(a.head, tip));
     let live = (1.0 - since(FIX - 0.02, 0.04)) + since(AGAIN, 0.05) * (1.0 - since(PASSED - 0.03, 0.05));
-    let on = live * step(0.0, u.at);
+    let on = live * step(0.0, uniforms.at);
     c += vec3f(0.24) * exp(-dot_ * dot_ / 48.0) * on;
-    if (u.at > 0.0) { c = mix(c, vec3f(1.0), cover(d - 0.85, 0.0)); }
+    if (uniforms.at > 0.0) { c = mix(c, vec3f(1.0), cover(d - 0.85, 0.0)); }
     c = mix(c, vec3f(1.0), cover(dot_ - 2.6, 0.0) * on);
   }
-  for (var i = 0; i < 3; i++) {
-    c = upright(c, q, FAILS[i] / FIX * a.run, RED, unlerp(FAILS[i], FAILS[i] + 0.12, u.at));
-    if (u.at > MENDED[i]) { c = upright(c, q, mix(a.card, u.main, unlerp(AGAIN, PASSED, MENDED[i])), vec3f(0.22, 1.0, 0.5), unlerp(MENDED[i], MENDED[i] + 0.1, u.at)); }
+
+  // An upright with a head for each test that failed, and for each that passed in the end.
+  for (var i = 0; i < 6; i++) {
+    let one = uniforms.uprights[i];
+    let v = unlerp(one.x, one.x + one.y, uniforms.at);
+    let across = abs(q.x - sharp(select(one.z * a.run, mix(a.card, uniforms.main, one.z), one.w > 0.5)));
+    if (v <= 0.0 || across > 12.0) { continue; }
+    let tint = mix(RED, vec3f(0.22, 1.0, 0.5), one.w);
+    let inside = step(9.8, q.y) * step(q.y, 10.0 + (high_ - 10.0) * out(v));
+    let up = q.y - 7.5;
+    c += tint * (0.05 * exp(-across * across / 7.0) * inside + 0.17 * exp(-(across * across + up * up) / 12.0)) * v;
+    c = mix(c, tint, 0.52 * cover(across - 0.5, 0.0) * inside);
+    c = mix(c, tint, cover(max(across, abs(up)) - 1.5, 0.0) * v);
   }
 
-  // What is being mended.
   if (mending) {
-    let shown = since(FIX + 0.16, 0.2);
-    let left = a.run + 27.0;
-    let i = pencil(q - vec2f(a.run + 15.5, 16.5), 1.5 * (1.0 - shown), 0.58, 104.0, 190.0);
-    c = mix(c, i.rgb, i.a * shown);
-    let corner = vec2f(left, 20.0 - 13.2);
-    if (u.at < PASSED) { c = mix(c, gray(232.0), come(q, left, 20.0, u.fixing, shown)); }
-    else { c = mix(c, gray(232.0), morph(q - sharp(corner), 5, u.fixing, 6, u.fixed, 3, 14, PASSED, 1.0, 0.01)); }
-    let low = vec2f(left, 38.0 - 12.1);
-    if (u.at < FOUND) { c = mix(c, gray(112.0), come(q, left, 38.0, u.reading, since(FIX + 0.2, 0.2))); }
-    else { c = mix(c, gray(mix(112.0, 150.0, since(FOUND, 0.2))), morph(q - sharp(low), 7, u.reading, 8, u.file, 0, 0, FOUND, 1.0, 0.006)); }
-    let x = left + u.file.z + 6.0;
-    let found = since(FOUND + 0.03, 0.14);
-    c = mix(c, vec3f(0.22, 0.86, 0.42), come(q, x, 38.0, u.more, found));
-    c = mix(c, vec3f(0.94, 0.3, 0.26), come(q, x + u.more.z + 6.0, 38.0, u.less, found));
+    let come = since(FIX + 0.16, 0.2);
+    let i = pencil(q - vec2f(a.run + 15.5, 16.5), 1.5 * (1.0 - come), 0.58, 104.0, 190.0);
+    c = mix(c, i.rgb, i.a * come);
   }
-  return mix(GROUND, c, shape);
+  return mix(GROUND, c, cover(box(q - vec2f(uniforms.main, high_) * 0.5, vec2f(uniforms.main, high_) * 0.5, 8.0), 0.0));
+}
+/** While its words come or change they lie over each other. */
+fn mendingFades() -> bool {
+  let t = uniforms.at;
+  return t < FIX + 0.4 || (t > FOUND && t < FOUND + 0.75) || (t > PASSED && t < PASSED + 0.75);
+}
+/** What is being mended, seen from the plot's corner: the file, what is done to it, and how much. */
+fn mending(p: vec2f, turn_: i32) -> Line {
+  let a = axis();
+  let left = a.run + 27.0;
+  let base = 20.0;
+  let beside = left + uniforms.lines[8].z + 6.0;
+  var l: Line;
+  var pass_ = turn_;
+  if (!mendingFades()) { pass_ = select(0, select(1, 2, uniforms.at > FOUND && p.x > beside - 3.0), p.y > 25.4); }
+  if (uniforms.at <= FIX || p.x <= a.run || p.x >= a.card) { return l; }
+  if (pass_ == 0) {
+    l = turn(5.0, left, base, gray(232.0));
+    if (uniforms.at < PASSED) { l = strip(uniforms.lines[5], left, base, gray(232.0), since(FIX + 0.16, 0.2)); }
+  } else if (pass_ == 1) {
+    l = turn(7.0, left, base + 18.0, gray(mix(112.0, 150.0, since(FOUND, 0.2))));
+    if (uniforms.at < FOUND) { l = strip(uniforms.lines[7], left, base + 18.0, gray(112.0), since(FIX + 0.2, 0.2)); }
+  } else {
+    let x = beside;
+    let next = p.x > x + uniforms.more.z + 3.0;
+    l = strip(select(uniforms.more, uniforms.less, next), select(x, x + uniforms.more.z + 6.0, next), base + 18.0, select(vec3f(0.22, 0.86, 0.42), vec3f(0.94, 0.3, 0.26), next), since(FOUND + 0.03, 0.14));
+  }
+  return l;
 }
 
 // ---- the files
 
 /** A segment as it is at this moment. */
-fn segment(r: i32, k: i32) -> vec3f {
+fn segment(r: i32, k: i32, file: vec4f) -> vec3f {
   let t = uniforms.at;
-  let i = FIRST[r] + k;
-  let end_ = doneAt(i);
-  var begin_ = FROM[r];
-  if (k > 0) { begin_ = doneAt(i - 1); }
-  let which = select(select(select(-1, 2, k == ${BROKEN[2]}), 1, k == ${BROKEN[1]}), 0, k == ${BROKEN[0]});
-  let failed = r == 0 && which >= 0;
+  let i = i32(file.x) + k;
+  let end_ = uniforms.done[i / 4][i % 4];
+  let begin_ = select(uniforms.done[max(i - 1, 0) / 4][max(i - 1, 0) % 4], file.z, k == 0);
   if (t < begin_) {
     // Waiting, under a band of light.
     if (uniforms.calm > 0.5) { return gray(58.0); }
@@ -630,195 +693,219 @@ fn segment(r: i32, k: i32) -> vec3f {
     return gray(48.0 + 39.0 * (0.5 + 0.5 * cos(d / 14.0 * TAU * 0.5)));
   }
   if (t < end_) { return gray(140.0); }
-  let v = soft(unlerp(end_ - 0.02, end_ + 0.2, t));
-  if (!failed) {
-    var c = mix(gray(52.0), GREEN, v);
+  let mended = mendedAt(r, k);
+  if (mended <= 0.0) {
+    var c = mix(gray(52.0), GREEN, soft(unlerp(end_ - 0.02, end_ + 0.2, t)));
     c = mix(c, DEEP, soft(since(FIX - 0.03, 0.3)));
     return mix(c, GREEN, soft(since(PASSED, 0.3)));
   }
   var c = RED;
   if (t > FIX) { c = mix(RED, vec3f(0.569, 0.18, 0.165), 1.0 - pulse(t - FIX - 0.05)); }
   c = mix(c, vec3f(0.365, 0.165, 0.157), since(AGAIN, 0.25));
-  let mended = MENDED[which];
   c = mix(c, vec3f(0.38, 0.38, 0.31), since(mended - 0.1, 0.07));
   return mix(c, GREEN, soft(unlerp(mended - 0.02, mended + 0.2, t)));
 }
+/** When a test that failed has passed in the end, 0 for the others. */
+fn mendedAt(r: i32, k: i32) -> f32 {
+  if (r != 0) { return 0.0; }
+  return select(0.0, MENDED.x, k == ${BROKEN[0]}) + select(0.0, MENDED.y, k == ${BROKEN[1]}) + select(0.0, MENDED.z, k == ${BROKEN[2]});
+}
+fn rowAt(p: vec2f) -> i32 { return i32(floor((p.y - uniforms.row.y) / ${ROW}.0 + 0.5)); }
 
-fn files(p: vec2f) -> vec3f {
-  let u = uniforms;
-  var c = GROUND;
-  let r = i32(floor((p.y - u.row.y) / ${ROW}.0 + 0.5));
-  if (r < 0 || r > 5) { return c; }
-  let y = p.y - u.row.y - f32(r) * ${ROW}.0;
-  let first = FROM[r];
-  let end_ = doneAt(FIRST[r] + COUNTS[r] - 1);
-  let quiet = since(FIX, 0.3) * (1.0 - since(PASSED + 0.04, 0.2));
-  let second = since(MENDED.x - 0.14, 0.08) * (1.0 - since(MENDED.z + 0.03, 0.1));
-  let going = select(0.0, 1.0, u.at >= first && u.at < end_);
-
-  if (p.x < u.bar.x - 4.0) {
-    var ink = mix(150.0, 234.0, going);
-    if (r > 0) { ink = mix(ink, 83.0, quiet); }
-    else { ink = mix(mix(ink, 88.0, since(AGAIN, 0.2) * (1.0 - since(PASSED, 0.2)) * (1.0 - since(MENDED.x - 0.14, 0.05))), 234.0, second); }
-    return mix(c, gray(ink), sheet(p));
-  }
-
-  let k = i32(floor((p.x - u.bar.x) / u.bar.y));
-  if (k >= 0 && k < COUNTS[r]) {
-    let half = u.bar.y * 0.34375;
-    let x = p.x - u.bar.x - f32(k) * u.bar.y - half;
-    let d = box(vec2f(x, y), vec2f(half, 9.0), min(half, 1.6));
-    c = mix(c, segment(r, k), cover(d, 0.0));
-    if (r == 0 && (k == ${BROKEN.join(" || k == ")})) {
-      // It had failed once.
-      let which = select(select(2, 1, k == ${BROKEN[1]}), 0, k == ${BROKEN[0]});
-      c = mix(c, vec3f(0.9, 0.28, 0.23), cover(box(vec2f(x, y - 11.6), vec2f(half, 0.6), 0.3), 0.0) * unlerp(MENDED[which], MENDED[which] + 0.15, u.at));
+fn bars(p: vec2f) -> vec3f {
+  let r = rowAt(p);
+  let k = i32(floor((p.x - uniforms.bar.x) / uniforms.bar.y));
+  if (r < 0 || r > 5) { return GROUND; }
+  let file = uniforms.files[r];
+  if (k < 0 || k >= i32(file.y)) { return GROUND; }
+  let half = uniforms.bar.y * 0.34375;
+  let q = vec2f(p.x - uniforms.bar.x - f32(k) * uniforms.bar.y - half, p.y - uniforms.row.y - f32(r) * ${ROW}.0);
+  let c = mix(GROUND, segment(r, k, file), cover(box(q, vec2f(half, 9.0), min(half, 1.6)), 0.0));
+  // It had failed once.
+  let mended = mendedAt(r, k);
+  if (mended <= 0.0) { return c; }
+  return mix(c, vec3f(0.9, 0.28, 0.23), cover(box(q - vec2f(0.0, 11.6), vec2f(half, 0.6), 0.3), 0.0) * unlerp(mended, mended + 0.15, uniforms.at));
+}
+/** A file's name, and at the end how long it took, or how many failed. */
+fn filed(p: vec2f) -> Line {
+  let r = rowAt(p);
+  var l: Line;
+  if (r < 0 || r > 5) { return l; }
+  let file = uniforms.files[r];
+  let first = file.z; let end_ = file.w;
+  if (p.x < uniforms.bar.x - 4.0) {
+    var ink = select(150.0, 234.0, uniforms.at >= first && uniforms.at < end_);
+    if (r > 0) { ink = mix(ink, 83.0, since(FIX, 0.3) * (1.0 - since(PASSED + 0.04, 0.2))); }
+    else {
+      let second = since(MENDED.x - 0.14, 0.08) * (1.0 - since(MENDED.z + 0.03, 0.1));
+      ink = mix(mix(ink, 88.0, since(AGAIN, 0.2) * (1.0 - since(PASSED, 0.2)) * (1.0 - since(MENDED.x - 0.14, 0.05))), 234.0, second);
     }
-    return c;
+    return drawn(ink, 1.0);
   }
-
-  // At the end how long it took, or how many failed.
-  if (p.x < u.row.z - 62.0 || u.at < first + 0.03) { return c; }
-  let base = u.row.y + f32(r) * ${ROW}.0 + 1.5;
-  let cell = u.cells.w;
-  var shade_ = mix(148.0, 105.0, since(end_, 0.15));
-  shade_ = mix(shade_, 69.0, since(FIX - 0.05, 0.06) * (1.0 - since(PASSED - 0.05, 0.12)));
-  let time = (min(u.at, end_) - first) * PACE;
-  let speed_ = select(0.0, PACE, u.at < end_);
-  let appear = since(first + 0.03, 0.08);
-  if (r > 0) { return mix(c, gray(shade_), seconds(p, u.row.z, base, u.mono, cell, time, speed_, 1.0) * appear); }
-  let bad = past(FAILS);
-  let good = past(MENDED);
+  if (p.x < uniforms.bar.x + file.y * uniforms.bar.y || p.x < uniforms.row.z - 62.0 || uniforms.at < first + 0.03) { return l; }
+  let base = uniforms.row.y + f32(r) * ${ROW}.0 + 1.5;
+  let failed = r == 0 && uniforms.at >= FAILED;
   let back = since(MENDED.z + 0.03, 0.12);
-  if (bad == 0) { return mix(c, gray(shade_), seconds(p, u.row.z, base, u.mono, cell, time, speed_, 1.0) * appear); }
-  let dim = since(AGAIN, 0.12) * (1.0 - since(MENDED.x - 0.17, 0.05));
-  var ink = mix(vec3f(0.953, 0.29, 0.25), vec3f(0.47, 0.19, 0.18), dim);
-  let v = select(clamp(min(last(FAILS), last(MENDED)) / 0.1, 0.0, 1.0), 1.0, uniforms.calm > 0.5);
-  let was = select(bad - 1, 4 - good, good > 0);
-  let words_ = words(p, u.row.z - u.broken.z, base, u.broken);
-  let n = number(p, u.row.z - u.broken.z - cell + 1.0, base, u.mono, cell, bad - good, was, v);
-  c = mix(c, ink, max(words_, n) * clamp(1.0 - back * 2.0, 0.0, 1.0));
-  return mix(c, gray(mix(150.0, 105.0, since(PASSED - 0.1, 0.2))), seconds(p, u.row.z, base, u.mono, cell, time, 0.0, 1.0) * clamp(back * 2.0 - 1.0, 0.0, 1.0));
+  if (failed && back < 0.5) {
+    let dim = since(AGAIN, 0.12) * (1.0 - since(MENDED.x - 0.17, 0.05));
+    let ink = mix(vec3f(0.953, 0.29, 0.25), vec3f(0.47, 0.19, 0.18), dim);
+    let x = uniforms.row.z - uniforms.broken.z;
+    l = strip(uniforms.broken, x, base, ink, 1.0);
+    if (p.x < x - 0.75) { l = number(uniforms.mono, x - uniforms.cells.w + 1.0, base, ink, uniforms.cells.w, uniforms.tally.z, uniforms.tally.w, clamp((uniforms.at - uniforms.turned) / 0.1, 0.0, 1.0)); }
+    l.much = 1.0 - back * 2.0;
+    return l;
+  }
+  var shade_ = mix(mix(148.0, 105.0, since(end_, 0.15)), 69.0, since(FIX - 0.05, 0.06) * (1.0 - since(PASSED - 0.05, 0.12)));
+  if (failed) { shade_ = mix(150.0, 105.0, since(PASSED - 0.1, 0.2)); }
+  l = seconds(uniforms.mono, uniforms.row.z, base, gray(shade_), uniforms.cells.w, (min(uniforms.at, end_) - first) * PACE, select(0.0, PACE, uniforms.at < end_), 1.0);
+  l.much = select(since(first + 0.03, 0.08), back * 2.0 - 1.0, failed);
+  return l;
 }
 
 // ---- the head
 
-fn titles(p: vec2f) -> f32 {
-  let u = uniforms;
-  let q = p - sharp(vec2f(49.0, 13.5 - 17.6));
-  if (q.x < -4.0 || q.x > 190.0) { return 0.0; }
-  var ink = 0.0;
-  if (u.at < FIX) {
-    ink = morph(q, 0, u.title0, 1, u.title1, 0, 9, 0.0, 1.0, 0.01);
-    // It is still looking.
-    let gone = since(0.0, 0.06);
-    if (gone < 1.0) {
-      let n = i32(floor((u.at + ${LEAD}) * 2.6)) % 3 + 1;
-      for (var i = 0; i < 3; i++) {
-        if (i < n || u.calm > 0.5) { ink = max(ink, cover(distance(q, vec2f(u.title0.z + 4.0 + f32(i) * 5.0, 16.7)) - 0.95, 0.0) * (1.0 - gone)); }
-      }
-    }
-  } else if (u.at < AGAIN) { ink = morph(q, 1, u.title1, 2, u.title2, 0, 9, FIX, 1.0, 0.01); }
-  else if (u.at < PASSED) { ink = morph(q, 2, u.title2, 3, u.title3, 0, 6, AGAIN, -1.0, 0.01); }
-  else { ink = morph(q, 3, u.title3, 4, u.title4, 0, 0, PASSED, 1.0, 0.01); }
-  return ink;
+/** It is still looking: up to three dots after the first title. */
+fn looking(p: vec2f) -> f32 {
+  let gone = since(0.0, 0.06);
+  let q = p - vec2f(sharp(49.0) + uniforms.lines[0].z + 4.0, sharp(13.5 - 17.6) + 16.7);
+  if (gone >= 1.0 || abs(q.y) > 4.0 || q.x < -4.0 || q.x > 14.0) { return 0.0; }
+  let i = clamp(round(q.x / 5.0), 0.0, 2.0);
+  let n = floor((uniforms.at + ${LEAD}) * 2.6);
+  let shown = i < n - 3.0 * floor(n / 3.0) + 1.0 || uniforms.calm > 0.5;
+  return cover(length(q - vec2f(i * 5.0, 0.0)) - 0.95, 0.0) * (1.0 - gone) * select(0.0, 1.0, shown);
 }
 
-fn head(p: vec2f, n: i32) -> vec3f {
-  let u = uniforms;
-  var c = GROUND;
-  if (p.x < 40.0) { return icon(p - 18.0); }
-  let right = u.main;
-  let bad = past(FAILS); let good = past(MENDED);
-  // The clock and the first line.
+fn heading(p: vec2f) -> Line {
+  let right = uniforms.main;
+  let t = uniforms.at;
+  var l: Line;
+  // The first line and the clock.
   if (p.y < 20.0) {
-    c = mix(c, gray(234.0), titles(p));
-    return mix(c, gray(232.0), seconds(p, right, 13.5, u.clock, u.cells.x, clockNow(), speed(), 0.5));
+    if (p.x > right - uniforms.cells.x * 6.0) {
+      let time = clamp(t, 0.0, FIX) * PACE + clamp(t - AGAIN, 0.0, PASSED - AGAIN) * 0.57;
+      let speed = select(select(0.0, 0.57, t > AGAIN && t < PASSED), PACE, t > 0.0 && t < FIX);
+      return seconds(uniforms.clock, right, 13.5, gray(232.0), uniforms.cells.x, time, speed, 0.5);
+    }
+    return turn(step(FIX, t) + step(AGAIN, t) + step(PASSED, t), 49.0, 13.5, gray(234.0));
   }
+  let cell = uniforms.cells.y;
+  let x = right - uniforms.failed.z;
+  let y = x - 9.5 - cell - uniforms.passed.z;
   // What the canvas has drawn; the file comes with the mending.
-  let late = p.x > u.typed.x - 2.0 && (u.stacked < 0.5 || p.y > 42.0);
-  if (p.x < right - 146.0 || p.y > 42.0) {
-    let v = select(1.0, since(FIX - 0.03, 0.1), late);
-    c = mix(c, gray(150.0), sheet(p) * v);
+  if (p.x < min(right - 146.0, y - 6.5 - cell * 3.0) || p.y > 42.0) {
+    let late = p.x > uniforms.typed.x - 2.0 && (uniforms.stacked < 0.5 || p.y > 42.0);
+    return drawn(150.0, select(1.0, since(FIX - 0.03, 0.1), late));
   }
-  if (p.y > 42.0) { return c; }
-  let cell = u.cells.y;
-  let red = mix(gray(150.0), vec3f(0.95, 0.27, 0.23), clamp(since(FAILS.x, 0.1) - since(MENDED.z, 0.16), 0.0, 1.0));
-  let x = right - u.failed.z;
-  c = mix(c, red, words(p, x, 34.5, u.failed));
-  let v = clamp(min(last(FAILS), last(MENDED)) / 0.1, 0.0, 1.0);
-  let count = select(v, 1.0, u.calm > 0.5);
-  c = mix(c, red, number(p, x - 3.5, 34.5, u.count, cell, bad - good, select(max(bad - 1, 0), 4 - good, good > 0), count));
-  let y = x - 3.5 - cell - 6.0 - u.passed.z;
-  c = mix(c, gray(150.0), words(p, y, 34.5, u.passed));
-  let ok = n - bad + good;
-  var ago = 99.0;
-  if (n > 0) { ago = min(u.at - sortedAt(n - 1), last(MENDED)); }
-  c = mix(c, gray(150.0), number(p, y - 3.5, 34.5, u.count, cell, ok, max(ok - 1, 0), select(clamp(ago / 0.07, 0.0, 1.0), 1.0, u.calm > 0.5)));
-  return c;
+  let red = mix(gray(150.0), vec3f(0.95, 0.27, 0.23), clamp(since(FAILED, 0.1) - since(MENDED.z, 0.16), 0.0, 1.0));
+  if (p.x > x - 0.75) { return strip(uniforms.failed, x, 34.5, red, 1.0); }
+  if (p.x > x - cell - 6.75) { return number(uniforms.count, x - 3.5, 34.5, red, cell, uniforms.tally.z, uniforms.tally.w, clamp((t - uniforms.turned) / 0.1, 0.0, 1.0)); }
+  if (p.x > y - 0.75) { return strip(uniforms.passed, y, 34.5, gray(150.0), 1.0); }
+  let ok = uniforms.tally.x - uniforms.tally.z;
+  return number(uniforms.count, y - 3.5, 34.5, gray(150.0), cell, ok, max(ok - 1.0, 0.0), clamp((t - max(uniforms.tally.y, uniforms.turned)) / 0.07, 0.0, 1.0));
 }
 
+/** How far the highest rate has taken the place of the present one. */
+fn peaking() -> f32 { return since(FIX, 0.14) * (1.0 - since(AGAIN, 0.14)) + since(PASSED, 0.14); }
 /** Over the plot: how fast it goes, and how fast it went. */
-fn above(p: vec2f) -> vec3f {
-  let u = uniforms;
-  let base = u.plot - 12.0;
-  var c = GROUND;
-  if (p.x < u.main - 90.0) { return mix(c, gray(105.0), sheet(p)); }
-  if (u.at < 0.0) { return c; }
-  let cell = u.cells.w;
+fn above(p: vec2f, turn_: i32) -> Line {
+  let peak = peaking();
+  let pass_ = select(turn_, 2, turn_ == 1 && peak >= 1.0);
+  let base = uniforms.plot - 12.0;
+  let cell = uniforms.cells.w;
   let ink = gray(101.0);
-  c = mix(c, ink, mark(p, u.main - cell, base, u.mono, cell, 11) + mark(p, u.main - cell * 2.0, base, u.mono, cell, 12));
-  // Live, it is read a few times a second.
-  let every = 0.075;
-  let slot = floor(u.at / every);
-  var now = 0.0; var before = 0.0;
-  if (u.at < FIX) { now = rate(slot * every); before = rate((slot - 1.0) * every); }
-  else { now = rateAgain(slot * every); before = rateAgain((slot - 1.0) * every); }
-  let peak = since(FIX, 0.14) * (1.0 - since(AGAIN, 0.14)) + since(PASSED, 0.14);
-  let x = u.main - cell * 2.0;
-  if (peak < 1.0) { c = mix(c, ink, number(p, x, base, u.mono, cell, i32(now + 0.5), i32(before + 0.5), select(fract(u.at / every) * 1.8, 1.0, u.calm > 0.5)) * (1.0 - peak)); }
-  if (peak > 0.0) { c = mix(c, ink, max(number(p, x, base, u.mono, cell, ${PEAK}, ${PEAK}, 1.0), come(p, x - cell * 3.0 - u.peak.z, base, u.peak, peak)) * peak); }
-  return c;
+  let x = uniforms.main - cell * 2.0;
+  var l: Line;
+  if (p.x < uniforms.main - 90.0) {
+    if (pass_ == 0) { l = drawn(105.0, 1.0); }
+    return l;
+  }
+  if (uniforms.at < 0.0) { return l; }
+  if (pass_ == 0) {
+    let last = p.x > sharp(uniforms.main - cell);
+    return sign(uniforms.mono, select(x, uniforms.main - cell, last), base, ink, cell, select(12.0, 11.0, last));
+  }
+  if (pass_ == 1) {
+    // Live, it is read a few times a second.
+    l = number(uniforms.mono, x, base, ink, cell, uniforms.pace.x, uniforms.pace.y, fract(uniforms.at / ${EVERY}) * 1.8);
+    l.much = 1.0 - peak;
+    return l;
+  }
+  if (p.x < x - cell * 3.0) {
+    l = strip(uniforms.peak, x - cell * 3.0 - uniforms.peak.z, base, ink, peak);
+    l.much = peak;
+    return l;
+  }
+  l = number(uniforms.mono, x, base, ink, cell, ${PEAK}.0, ${PEAK}.0, 1.0);
+  l.much = peak;
+  return l;
 }
 
-fn below(p: vec2f, n: i32) -> vec3f {
-  let u = uniforms;
-  let base = u.plot + ${PLOT}.0 + 19.5;
-  var c = GROUND;
+fn belowFades() -> bool { return (uniforms.at > FIX && uniforms.at < FIX + 0.2) || (uniforms.at > AGAIN && uniforms.at < AGAIN + 0.14); }
+/** Under it: how many are done and how long it takes, for both runs. */
+fn below(p: vec2f, turn_: i32) -> Line {
+  let base = uniforms.plot + ${PLOT}.0 + 19.5;
   let ink = gray(104.0);
-  let cell = u.cells.z;
+  let cell = uniforms.cells.z;
+  let again = since(AGAIN, 0.14);
+  let left = uniforms.main - cell * 3.5 - 3.0;
+  var l: Line;
+  let right = again > 0.0 && p.x > left - uniforms.rerun.z - 4.0;
+  var pass_ = turn_;
+  if (!belowFades()) { pass_ = select(1, 0, select(p.x < uniforms.run.z + 0.5 && uniforms.at > FIX, p.x < left + 0.25, right)); }
+  if (right) {
+    if (pass_ == 0) {
+      l = strip(uniforms.rerun, left - uniforms.rerun.z, base, ink, again);
+    } else {
+      l = seconds(uniforms.little, uniforms.main, base, ink, cell, clamp(uniforms.at - AGAIN, 0.0, PASSED - AGAIN) * 0.57, select(0.0, 0.57, uniforms.at < PASSED), 0.5);
+      l.much = again;
+    }
+    return l;
+  }
   // "Run 1" comes before it when there will be a second.
   let named = since(FIX, 0.2);
-  var x = (u.run.z + 3.0) * out(named);
-  c = mix(c, ink, come(p, 0.0, base, u.run, clamp(named * 1.6 - 0.6, 0.0, 1.0)));
-  let wide = f32(digitsOf(n)) * cell;
-  var ago = 1.0;
-  if (n > 0 && u.calm < 0.5) { ago = clamp((u.at - sortedAt(n - 1)) / 0.07, 0.0, 1.0); }
-  c = mix(c, ink, number(p, x + wide, base, u.little, cell, n, max(n - 1, 0), ago));
-  x += wide + 3.0;
-  c = mix(c, ink, words(p, x, base, u.tests));
-  let time = clamp(u.at, 0.0, FIX) * PACE;
-  x += u.tests.z + 2.5 + cell * select(3.5, 4.5, time >= 10.0);
-  c = mix(c, ink, seconds(p, x, base, u.little, cell, time, select(0.0, PACE, u.at > 0.0 && u.at < FIX), 0.5));
-  let again = since(AGAIN, 0.14);
-  if (again > 0.0) {
-    let spent = clamp(u.at - AGAIN, 0.0, PASSED - AGAIN) * 0.57;
-    c = mix(c, ink, seconds(p, u.main, base, u.little, cell, spent, select(0.0, 0.57, u.at < PASSED), 0.5) * again);
-    c = mix(c, ink, come(p, u.main - cell * 3.5 - 3.0 - u.rerun.z, base, u.rerun, again));
-  }
-  return c;
+  if (pass_ == 0) { return strip(uniforms.run, 0.0, base, ink, clamp(named * 1.6 - 0.6, 0.0, 1.0)); }
+  let n = uniforms.tally.x;
+  let end_ = (uniforms.run.z + 3.0) * out(named) + (1.0 + step(9.5, n) + step(99.5, n)) * cell;
+  if (p.x < end_ + 2.8) { return number(uniforms.little, end_, base, ink, cell, n, max(n - 1.0, 0.0), clamp((uniforms.at - uniforms.tally.y) / 0.07, 0.0, 1.0)); }
+  if (p.x < end_ + 3.0 + uniforms.tests.z) { return strip(uniforms.tests, end_ + 3.0, base, ink, 1.0); }
+  let time = clamp(uniforms.at, 0.0, FIX) * PACE;
+  return seconds(uniforms.little, end_ + 5.5 + uniforms.tests.z + cell * select(3.5, 4.5, time >= 10.0), base, ink, cell, time, select(0.0, PACE, uniforms.at > 0.0 && uniforms.at < FIX), 0.5);
 }
 
+// ---- all of it
+
 fn shade(uv: vec2f) -> vec4f {
-  let u = uniforms;
-  let p = uv * nsh.size / u.unit;
+  let p = uv * nsh.size / uniforms.unit;
   // The files stand under the plot or beside it.
-  if (p.y > u.row.y - 16.0 && p.x > u.row.x - 1.0) { return vec4f(files(p), 1.0); }
-  if (p.x > u.main + 1.0) { return vec4f(GROUND, 1.0); }
-  if (p.y < u.plot - 26.0) { return vec4f(head(p, finished()), 1.0); }
-  if (p.y < u.plot) { return vec4f(above(p), 1.0); }
-  if (p.y < u.plot + ${PLOT}.0) { return vec4f(plot(p), 1.0); }
-  return vec4f(below(p, finished()), 1.0);
+  let files = p.y > uniforms.row.y - 16.0 && p.x > uniforms.row.x - 1.0;
+  if (!files && p.x > uniforms.main + 1.0) { return vec4f(GROUND, 1.0); }
+  let head = !files && p.y < uniforms.plot - 26.0;
+  let over = !files && !head && p.y < uniforms.plot;
+  let plotted = !files && !head && !over && p.y < uniforms.plot + ${PLOT}.0;
+  var c = GROUND;
+  if (files) { c = bars(p); }
+  if (plotted) { c = plot(p); }
+  if (head) {
+    if (p.x < 40.0) { return vec4f(icon(p - 18.0), 1.0); }
+    c = mix(c, gray(234.0), looking(p));
+  }
+  // Where one thing lies over another while they change there is more than one line to write.
+  var passes = 1;
+  if (over) { let peak = peaking(); passes = select(2, 3, peak > 0.0 && peak < 1.0); }
+  else if (plotted) { passes = select(select(1, 3, mendingFades()), 0, uniforms.at <= FIX); }
+  else if (!files && !head) { passes = select(1, 2, belowFades()); }
+  let q = select(p, p - vec2f(0.0, uniforms.plot), plotted);
+  for (var i = 0; i < passes; i++) {
+    var l: Line;
+    if (files) { l = filed(p); }
+    else if (head) { l = heading(p); }
+    else if (over) { l = above(p, i); }
+    else if (plotted) { l = mending(q, i); }
+    else { l = below(p, i); }
+    if (l.kind == 0 || l.much <= 0.0) { continue; }
+    c = mix(c, l.ink, written(q, l) * l.much);
+  }
+  return vec4f(c, 1.0);
 }
 `;
 
@@ -1052,17 +1139,25 @@ function App() {
     if (started) return;
     started = true;
     // The panel's shader is compiled for its first frames, which can hold them up for half a second the first time
-    // ever: the run waits until they come steadily, but not for long.
-    let [last, steady, frames] = [0, 0, 0];
+    // ever: the run waits until they come steadily, but not for long where every frame is slow.
+    let [first, last, steady] = [0, 0, 0];
     const look = (time: number) => {
+      first ||= time;
       steady = time - last < 40 ? steady + 1 : 0;
       last = time;
-      if (steady >= 3 || ++frames > 90) run.start(false);
+      if (steady >= 3 || time - first > 1500) run.start(false);
       else requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
   };
-  const lists = { done: fours(ALL), sorted: fours(SORTED), curve: fours(CURVE), again: fours(TAIL) };
+  const lists = {
+    done: fours(ALL),
+    curve: fours([...CURVE, ...TAIL]),
+    turns: TURNS,
+    files: FILES.map((file, r): Four => [FIRST[r], file.done.length, second(file.from), DONE[r][file.done.length - 1]]),
+    uprights: BROKEN.flatMap((_, i): Four[] => [[FAILS[i], 0.12, FAILS[i] / FIX, 0], [MENDED[i], 0.1, (MENDED[i] - AGAIN) / (PASSED - AGAIN), 1]]),
+  };
+  const now = Object.fromEntries(Object.entries(NOW).map(([id, steps]) => [id, run.at.interpolate(steps)])) as Record<keyof typeof NOW, ReturnType<typeof run.at.interpolate>>;
 
   const Panel = () => {
     const at = place();
@@ -1080,6 +1175,9 @@ function App() {
               ...lists,
               at: run.at,
               top,
+              tally: [now.done, now.last, now.failing, now.before],
+              turned: now.turned,
+              pace: [now.rate, now.rateBefore],
               calm: reduceMotion() ? 1 : 0,
               unit: at.unit,
               main: at.main,
