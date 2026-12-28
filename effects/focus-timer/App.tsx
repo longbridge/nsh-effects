@@ -17,6 +17,7 @@ import {
   Easing,
   effect,
   type GestureResponderEvent,
+  Image,
   type JSX,
   LayoutAnimation,
   lifecycle,
@@ -1210,6 +1211,75 @@ function Stopwatch(props: { watch: ReturnType<typeof createWatch>; radius: numbe
   );
 }
 
+// ---------------------------------------------------------------------------------
+// The phone round the screen, in a window wider than high: a thin black body, the camera's island, the status bar and the
+// home bar. In points of a screen of 393 by 852.
+
+const SCREEN = { width: 393, height: 852 };
+const EDGE = 9;
+const BODY = { width: SCREEN.width + 2 * EDGE, height: SCREEN.height + 2 * EDGE };
+/** The screen's corner. */
+const CORNER = 54;
+/** How large a point of the screen is drawn: the body takes most of the window's height, up to where its text is as large as a desktop's. */
+const scaleIn = (height: number) => Math.min(0.875, (height * 0.92) / BODY.height);
+
+/** The body's outline, `inset` into it, as a path: its corners are continuous, they begin early and tighten. */
+function outline(inset: number, radius: number): string {
+  const [a, b, c, d, e, f, g] = [1.528665, 1.08849296, 0.86840694, 0.63149379, 0.37282383, 0.16905956, 0.07491139].map((k) => k * radius);
+  const [l, t, r, m] = [inset, inset, BODY.width - inset, BODY.height - inset];
+  const n = (...v: number[]) => v.map((x) => Math.round(x * 100) / 100).join(" ");
+  return [
+    `M${n(l + a, t)}H${n(r - a)}`,
+    `C${n(r - b, t, r - c, t, r - d, t + g)}C${n(r - e, t + f, r - f, t + e, r - g, t + d)}C${n(r, t + c, r, t + b, r, t + a)}`,
+    `V${n(m - a)}C${n(r, m - b, r, m - c, r - g, m - d)}C${n(r - f, m - e, r - e, m - f, r - d, m - g)}C${n(r - c, m, r - b, m, r - a, m)}`,
+    `H${n(l + a)}C${n(l + b, m, l + c, m, l + d, m - g)}C${n(l + e, m - f, l + f, m - e, l + g, m - d)}C${n(l, m - c, l, m - b, l, m - a)}`,
+    `V${n(t + a)}C${n(l, t + b, l, t + c, l + g, t + d)}C${n(l + f, t + e, l + e, t + f, l + d, t + g)}C${n(l + c, t, l + b, t, l + a, t)}Z`,
+  ].join("");
+}
+
+const SHELL = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${BODY.width}" height="${BODY.height}" viewBox="0 0 ${BODY.width} ${BODY.height}" fill="none">
+<path d="${outline(0, CORNER + EDGE)}${outline(EDGE, CORNER)}" fill="#0b0c0c" fill-rule="evenodd"/>
+<path d="${outline(1.5, CORNER + EDGE - 1.5)}" stroke="#3a403d"/>
+<rect x="142.5" y="20" width="126" height="37" rx="18.5" fill="#000"/>
+<rect x="138.5" y="848" width="134" height="5" rx="2.5" fill="${INK}"/>
+<g transform="translate(3 1.5)">
+<path d="M295 39h2.8v3.6H295zM299.7 36.5h2.8v6.1h-2.8zM304.4 33.7h2.8v8.9h-2.8zM309.2 30.9h2.8v11.7h-2.8z" fill="${INK}"/>
+<path transform="translate(318 28.5) scale(.7083)" d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0" stroke="${INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="341.5" y="31.25" width="24" height="11.5" rx="3.5" stroke="${INK}" stroke-opacity=".4"/>
+<rect x="344" y="33.75" width="19" height="6.5" rx="1.5" fill="${INK}"/>
+<rect x="367.5" y="34.75" width="1.5" height="4.5" rx=".75" fill="${INK}" fill-opacity=".4"/>
+</g>
+</svg>`)}`;
+
+/** A screen `width` by `height`; `framed` puts the phone round it, `unit` being how large a point of it is drawn. */
+function Phone(props: { framed: boolean; unit: number; width: number; height: number; color: string; children?: JSX.Element }) {
+  const s = (points: number) => points * props.unit;
+  return (
+    <View
+      style={{
+        padding: props.framed ? s(EDGE) : 0,
+        borderRadius: props.framed ? s(CORNER + EDGE) : 0,
+        boxShadow: props.framed ? `0 ${s(2)}px ${s(6)}px #0e181414, 0 ${s(24)}px ${s(48)}px ${s(-16)}px #0e181433, 0 ${s(60)}px ${s(90)}px ${s(-40)}px #0e181440` : "none",
+      }}
+    >
+      {/* The body's black goes on under the screen: at some sizes the two end a pixel apart. */}
+      <If when={props.framed}>
+        <View style={{ position: "absolute", left: s(3), top: s(3), right: s(3), bottom: s(3), borderRadius: s(CORNER + EDGE - 3), backgroundColor: "#0b0c0c" }} />
+      </If>
+      {/* Its corners end under the body's edge. */}
+      <View style={{ width: props.width, height: props.height, overflow: "hidden", borderRadius: props.framed ? s(CORNER - 4) : 0, backgroundColor: props.color }}>
+        {props.children}
+      </View>
+      <If when={props.framed}>
+        <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }} accessibilityElementsHidden>
+          <Image src={SHELL} style={{ width: s(BODY.width), height: s(BODY.height) }} />
+          <Text style={{ position: "absolute", left: s(EDGE + 48), top: s(EDGE + 19.5), color: INK, fontSize: s(16), lineHeight: s(20), fontWeight: "600", letterSpacing: s(-0.2) }}>9:41</Text>
+        </View>
+      </If>
+    </View>
+  );
+}
+
 function App() {
   const timer = createTimer(34 * 60 + 59);
   const watch = createWatch();
@@ -1228,21 +1298,23 @@ function App() {
   const framed = () => !aside() && bounds().width > bounds().height;
   const phone = () => {
     const { width, height } = bounds();
-    if (framed()) return { width: height * 0.4775, height: height * 0.955 };
+    if (framed()) return { width: SCREEN.width * scaleIn(height), height: SCREEN.height * scaleIn(height) };
     return aside() ? { width: height * 2.1, height } : bounds();
   };
   /** The drawing's height for a width of 390, and lying on its side. */
-  const high = () => (aside() ? 270 : framed() ? 780 : 731);
+  const high = () => (aside() ? 270 : framed() ? SCREEN.height : 731);
   const free = () => phone().height - safeArea().top - safeArea().bottom;
-  effect(() => unit.set(framed() ? phone().width / 390 : aside() ? free() / high() : Math.min(phone().width / 390, free() / high())));
+  effect(() => unit.set(framed() ? scaleIn(bounds().height) : aside() ? free() / high() : Math.min(phone().width / 390, free() / high())));
   effect(() => side.set(u(20) + (framed() || aside() ? 0 : (phone().width - u(390)) / 2)));
   /** What a higher screen has over is left above and below. */
   const over = () => (framed() ? 0 : Math.max(0, free() - u(high())) / 2);
-  const edge = () => (framed() ? u(5) : 0);
-  /** What the screen has inside its edge and the system's bars, in points of the drawing. */
-  const inside = () => ({ width: aside() ? phone().width / unit() : framed() ? 380 : 390, height: high() - (framed() ? 10 : 0) });
+  /** What is kept free at the screen's ends: in the phone the status bar and the home bar are there. */
+  const top = () => (framed() ? 63 : 12);
+  const foot = () => (framed() ? 40 : 14);
+  /** What the screen has between the system's bars, in points of the drawing. */
+  const inside = () => ({ width: aside() ? phone().width / unit() : framed() ? SCREEN.width : 390, height: high() - (framed() ? 77 : 0) });
   const card = () => Math.min(150, Math.max(116, Math.min(inside().width * 0.385, inside().height * 0.186)));
-  const radius = () => u(aside() ? 72 : Math.min(153, (inside().height - card() - (framed() ? 300 : 320)) / 2));
+  const radius = () => u(aside() ? 72 : Math.min(153, (inside().height - card() - 320) / 2));
   const button = () => radius() * (aside() ? 0.6 : 0.385);
 
   const title = (): [string, string] => [
@@ -1253,25 +1325,13 @@ function App() {
   ][place()];
   const gap = () => u(aside() ? 8 : 16);
   /** Lists run on under the bar, to the end of the screen. */
-  const under = () => gap() + u(48 + 12 + 14) + over() + safeArea().bottom;
+  const under = () => gap() + u(48 + 12 + foot()) + over() + (framed() ? 0 : safeArea().bottom);
   const page = (): ViewStyle => ({ paddingHorizontal: side(), paddingTop: u(10), paddingBottom: under() + u(16) });
 
   return (
     <View onLayout={(e) => bounds.set({ width: e.bounds.size.width, height: e.bounds.size.height })} style={{ flex: 1, alignItems: "center", justifyContent: "center", backgroundColor: framed() ? "#d9dad6" : PAPER }}>
-      <View
-        style={{
-          width: phone().width,
-          height: phone().height,
-          overflow: "hidden",
-          backgroundColor: PAPER,
-          borderRadius: framed() ? u(48) : 0,
-          borderWidth: edge(),
-          borderColor: "#fbfbfa",
-          boxShadow: framed() ? `0 ${u(32)}px ${u(75)}px rgba(40,42,36,0.20), 0 ${u(4)}px ${u(15)}px rgba(40,42,36,0.08)` : "none",
-          paddingTop: u(framed() ? 14 : 12) + over() + safeArea().top,
-          paddingBottom: u(14) + over() + safeArea().bottom,
-        }}
-      >
+      <Phone framed={framed()} unit={unit()} width={phone().width} height={phone().height} color={PAPER}>
+        <View style={{ height: u(top()) + over() + (framed() ? 0 : safeArea().top) }} />
         <View style={{ paddingHorizontal: side(), height: u(aside() ? 32 : 62), flexDirection: "row", justifyContent: "space-between" }}>
           <View style={{ flexDirection: aside() ? "row" : "column", gap: aside() ? u(10) : 0 }}>
             <Text role="header" style={{ ...sans(25, 30), fontWeight: "700", letterSpacing: u(-0.6) }}>{title()[0]}</Text>
@@ -1313,7 +1373,7 @@ function App() {
               <If when={!aside()}>
                 <View>
                   <AlarmHead alarms={alarms} delay={500} />
-                  <AlarmRow alarms={alarms} width={phone().width - edge() * 2} card={u(card())} delay={540} />
+                  <AlarmRow alarms={alarms} width={phone().width} card={u(card())} delay={540} />
                 </View>
               </If>
             </View>
@@ -1322,7 +1382,8 @@ function App() {
         </View>
         <View style={{ height: gap() }} />
         <Bar place={place()} delay={650} onGo={(to) => place.set(to)} />
-      </View>
+        <View style={{ height: u(foot()) + over() + (framed() ? 0 : safeArea().bottom) }} />
+      </Phone>
     </View>
   );
 }

@@ -7,7 +7,7 @@
 //
 // What to take: `createDigits` with GLYPHS for an amount whose digits blur and make room, SWIPE for the button,
 // LEATHER with CARD for the card.
-import { type AnimatedValue, announce, Canvas, cleanup, createAnimatedValue, Easing, effect, Image, keymap, mount, reduceMotion, Shader, ShaderEffect, signal, Text, View, windowSize } from "nsh";
+import { type AnimatedValue, announce, Canvas, cleanup, createAnimatedValue, Easing, effect, Image, type JSX, keymap, mount, reduceMotion, Shader, ShaderEffect, signal, Text, View, windowSize } from "nsh";
 import type { ViewRef } from "nsh";
 
 type Cx = any;
@@ -736,8 +736,77 @@ const CHECK = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w
 const FOCUS = { outlineStyle: "solid", outlineWidth: 2, outlineColor: ACCENT, outlineOffset: 2 } as const;
 const KEYS = [["1", "2", "3"], ["4", "5", "6"], ["7", "8", "9"], [".", "0", "back"]];
 const ROW = 28;
-/** The drawing's height for a width of 390. */
+/** The least height the drawing needs for a width of 390. */
 const HIGH = 731;
+
+// ---------------------------------------------------------------------------------
+// The phone round the screen, in a window wider than high: a thin black body, the camera's island, the status bar and the
+// home bar. In points of a screen of 393 by 852.
+
+const SCREEN = { width: 393, height: 852 };
+const EDGE = 9;
+const BODY = { width: SCREEN.width + 2 * EDGE, height: SCREEN.height + 2 * EDGE };
+/** The screen's corner. */
+const CORNER = 54;
+/** How large a point of the screen is drawn: the body takes most of the window's height, up to where its text is as large as a desktop's. */
+const scaleIn = (height: number) => Math.min(0.875, (height * 0.92) / BODY.height);
+
+/** The body's outline, `inset` into it, as a path: its corners are continuous, they begin early and tighten. */
+function outline(inset: number, radius: number): string {
+  const [a, b, c, d, e, f, g] = [1.528665, 1.08849296, 0.86840694, 0.63149379, 0.37282383, 0.16905956, 0.07491139].map((k) => k * radius);
+  const [l, t, r, m] = [inset, inset, BODY.width - inset, BODY.height - inset];
+  const n = (...v: number[]) => v.map((x) => Math.round(x * 100) / 100).join(" ");
+  return [
+    `M${n(l + a, t)}H${n(r - a)}`,
+    `C${n(r - b, t, r - c, t, r - d, t + g)}C${n(r - e, t + f, r - f, t + e, r - g, t + d)}C${n(r, t + c, r, t + b, r, t + a)}`,
+    `V${n(m - a)}C${n(r, m - b, r, m - c, r - g, m - d)}C${n(r - f, m - e, r - e, m - f, r - d, m - g)}C${n(r - c, m, r - b, m, r - a, m)}`,
+    `H${n(l + a)}C${n(l + b, m, l + c, m, l + d, m - g)}C${n(l + e, m - f, l + f, m - e, l + g, m - d)}C${n(l, m - c, l, m - b, l, m - a)}`,
+    `V${n(t + a)}C${n(l, t + b, l, t + c, l + g, t + d)}C${n(l + f, t + e, l + e, t + f, l + d, t + g)}C${n(l + c, t, l + b, t, l + a, t)}Z`,
+  ].join("");
+}
+
+const SHELL = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="${BODY.width}" height="${BODY.height}" viewBox="0 0 ${BODY.width} ${BODY.height}" fill="none">
+<path d="${outline(0, CORNER + EDGE)}${outline(EDGE, CORNER)}" fill="#0b0c0c" fill-rule="evenodd"/>
+<path d="${outline(1.5, CORNER + EDGE - 1.5)}" stroke="#3a403d"/>
+<rect x="142.5" y="20" width="126" height="37" rx="18.5" fill="#000"/>
+<rect x="138.5" y="848" width="134" height="5" rx="2.5" fill="${INK}"/>
+<g transform="translate(3 1.5)">
+<path d="M295 39h2.8v3.6H295zM299.7 36.5h2.8v6.1h-2.8zM304.4 33.7h2.8v8.9h-2.8zM309.2 30.9h2.8v11.7h-2.8z" fill="${INK}"/>
+<path transform="translate(318 28.5) scale(.7083)" d="M12 20h.01M2 8.82a15 15 0 0 1 20 0M5 12.859a10 10 0 0 1 14 0M8.5 16.429a5 5 0 0 1 7 0" stroke="${INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="341.5" y="31.25" width="24" height="11.5" rx="3.5" stroke="${INK}" stroke-opacity=".4"/>
+<rect x="344" y="33.75" width="19" height="6.5" rx="1.5" fill="${INK}"/>
+<rect x="367.5" y="34.75" width="1.5" height="4.5" rx=".75" fill="${INK}" fill-opacity=".4"/>
+</g>
+</svg>`)}`;
+
+/** A screen `width` by `height`; `framed` puts the phone round it, `unit` being how large a point of it is drawn. */
+function Phone(props: { framed: boolean; unit: number; width: number; height: number; color: string; children?: JSX.Element }) {
+  const s = (points: number) => points * props.unit;
+  return (
+    <View
+      style={{
+        padding: props.framed ? s(EDGE) : 0,
+        borderRadius: props.framed ? s(CORNER + EDGE) : 0,
+        boxShadow: props.framed ? `0 ${s(2)}px ${s(6)}px #0e181414, 0 ${s(24)}px ${s(48)}px ${s(-16)}px #0e181433, 0 ${s(60)}px ${s(90)}px ${s(-40)}px #0e181440` : "none",
+      }}
+    >
+      {/* The body's black goes on under the screen: at some sizes the two end a pixel apart. */}
+      <If when={props.framed}>
+        <View style={{ position: "absolute", left: s(3), top: s(3), right: s(3), bottom: s(3), borderRadius: s(CORNER + EDGE - 3), backgroundColor: "#0b0c0c" }} />
+      </If>
+      {/* Its corners end under the body's edge. */}
+      <View style={{ width: props.width, height: props.height, overflow: "hidden", borderRadius: props.framed ? s(CORNER - 4) : 0, backgroundColor: props.color }}>
+        {props.children}
+      </View>
+      <If when={props.framed}>
+        <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, pointerEvents: "none" }} accessibilityElementsHidden>
+          <Image src={SHELL} style={{ width: s(BODY.width), height: s(BODY.height) }} />
+          <Text style={{ position: "absolute", left: s(EDGE + 48), top: s(EDGE + 19.5), color: INK, fontSize: s(16), lineHeight: s(20), fontWeight: "600", letterSpacing: s(-0.2) }}>9:41</Text>
+        </View>
+      </If>
+    </View>
+  );
+}
 
 function App() {
   // In a window wider than high it is a phone's screen in the middle; else it is all of the window, and on a phone that
@@ -745,13 +814,15 @@ function App() {
   // alone where the window is wider than it: a picture of one window then fits every other.
   const lying = () => windowSize().height < 480 && windowSize().width > windowSize().height * 2.1;
   const wide = () => !lying() && windowSize().width > windowSize().height;
-  const high = () => windowSize().height * (wide() ? 0.94 : 1);
-  const u = () => (lying() ? high() / 360 : wide() ? high() / HIGH : Math.min(windowSize().width / 390, high() / HIGH));
-  const broad = () => (wide() ? 390 * u() : windowSize().width);
+  const high = () => (wide() ? SCREEN.height * scaleIn(windowSize().height) : windowSize().height);
+  /** The drawing's height for a width of 390: a phone's whole screen has room for all of it. */
+  const full = () => (wide() ? 844 : HIGH);
+  const u = () => (lying() ? high() / 360 : wide() ? scaleIn(windowSize().height) : Math.min(windowSize().width / 390, high() / HIGH));
+  const broad = () => (wide() ? SCREEN.width * u() : windowSize().width);
   const tall = () => high() / u();
   const over390 = () => broad() / u();
   /** A height on a screen of 844, on this one: what a higher one has over is left above and below. */
-  const y = (at: number) => (tall() - HIGH) / 2 + (at * HIGH) / 844;
+  const y = (at: number) => (tall() - full()) / 2 + (at * full()) / 844;
   /** The middles of things. */
   const at = (): Record<"title" | "amount" | "usd" | "note" | "source" | "keys" | "swipe" | "middle" | "badge" | "card" | "sum" | "after" | "done", [number, number]> => {
     const m = over390() / 2;
@@ -765,7 +836,7 @@ function App() {
       middle: [m, c], badge: [r, c - 120], card: [l, c], sum: [r, c - 40], after: [r, c + 14], done: [r, c + 110],
     };
   };
-  const step = () => (lying() ? 80 : (68 * HIGH) / 844);
+  const step = () => (lying() ? 80 : (68 * full()) / 844);
   const t = createTopUp();
   const calm = () => (reduceMotion() ? 1 : 0);
   const enter = () => t.phase() === "enter";
@@ -795,7 +866,7 @@ function App() {
   // Where the metal's strips lie in what the card is drawn from. A picture outside the window is not drawn, so in a low
   // window they lie beside the leather, else under it.
   const metal = () => (lying() ? [CARD_W + 4, 0, CARD_W + 4, HEAD + 4] : [0, CARD_H + 4, 0, CARD_H + HEAD + 8]);
-  const scale = () => (lying() ? (tall() - 36) / CARD_H : HIGH / 844);
+  const scale = () => (lying() ? (tall() - 36) / CARD_H : full() / 844);
   const middle = () => at().card;
   const over = (e: { pageX: number; pageY: number }, frame: { x: number; y: number }) => ({ x: (e.pageX - frame.x) / u() / scale(), y: (e.pageY - frame.y) / u() / scale() });
   const corner = () => ({ x: (windowSize().width - broad()) / 2, y: wide() ? (windowSize().height - high()) / 2 : 0 });
@@ -993,14 +1064,12 @@ function App() {
   );
 
   return (
-    // A white phone on a pale ground, whatever the theme: a black one would be lost in the dark.
+    // The phone stands on a pale ground, whatever the theme: a black one would be lost in the dark.
     <View style={{ flex: 1, backgroundColor: wide() ? "#f1f4f2" : "#07070b", alignItems: "center", justifyContent: "center" }}>
-      <View style={wide() ? { padding: 9 * u(), borderRadius: 53 * u(), backgroundColor: "#ffffff", boxShadow: `0 0 0 1px rgba(16,24,20,0.12), 0 ${12 * u()}px ${36 * u()}px rgba(16,24,20,0.16)` } : { padding: 0 }}>
-        <View style={{ width: broad(), height: high(), overflow: "hidden", borderRadius: wide() ? 44 * u() : 0, backgroundColor: "#07070b" }}>
-          <Shader source={GROUND} style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} />
-          <Screen />
-        </View>
-      </View>
+      <Phone framed={wide()} unit={u()} width={broad()} height={high()} color="#07070b">
+        <Shader source={GROUND} style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0 }} />
+        <Screen />
+      </Phone>
     </View>
   );
 }
