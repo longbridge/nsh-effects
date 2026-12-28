@@ -23,9 +23,13 @@ A picture that was more than cropped (graded, retouched, put together from sever
 
 An effect writes the address as one string, `"/effects/photos/harbour.webp"`.
 
+## The prompt
+
+`prompt.md` is what "Copy prompt" on the effect's page puts on the clipboard: a brief from which a coding agent builds the effect. It begins with one line, "Build …", then says what is there (Scene), what it does (Behavior), how it moves (Motion) and how else it is used (Input and access). Give the numbers that `App.tsx` has, durations, springs and thresholds, and change them with it. The page adds where the documentation and the source are, so leave both out.
+
 ## Adding one
 
-1. Make `effects/<id>/` with `App.tsx` and `effect.json`, and put the id in `order.json`.
+1. Make `effects/<id>/` with `App.tsx`, `effect.json` and `prompt.md`, and put the id in `order.json`.
 2. Give it a scene in `scripts/record.py`, what to press and drag, ending as it began, and a frame in `FRAMES`: its tile's shape on the wall and what of the effect the tile shows, one thing, large, without lists or small text. Then record it: `python3 scripts/record.py <id> --play <folder>`.
 3. Run `bun run validate` and `bun test`.
 4. In the pull request, say what you ran it on and add a picture.

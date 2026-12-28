@@ -7,6 +7,7 @@ Motion and visual effects written with [Native Shell](https://nsh.dev), shown ru
 - `effects/<id>/` is one effect:
   - `App.tsx`, the whole of it. It imports only `nsh` and `nsh/base`.
   - `effect.json`, what its page says about it.
+  - `prompt.md`, what "Copy prompt" on its page copies: a brief from which a coding agent builds the effect.
   - `still.webp` and `loop.mp4`, its tile, and for a phone effect `stage.webp`, its screen. A wide effect whose tile is not what its page opens with has its own pictures for there: `stage.webp`, and `stage-tall.webp` for a stage higher than wide; with them `stage-square.webp` for one about as wide as high, `stage-short.webp` for a low phone and `stage-flat.webp` for a phone that lies on its side, each when the scene there is another than the other pictures show.
 - `order.json` is the order on the wall.
 - `photos/` has the photographs the effects share, and `photos.json` who took them: the photographs a picture is made from (`of`) and, where it was more than cropped, what was done to it (`changes`). A picture that is one of a published set also has the set (`set`), which is named once.

@@ -120,7 +120,7 @@ STAGES = {
     },
     # As it opens, complete, but for the time it ends: that is another one each time, and comes in by itself.
     "focus-timer": {
-        "stage.webp": ((1900, 700), 2, ((870, 262, 1030, 290),), 0),
+        "stage.webp": ((1900, 700), 2, ((870, 278, 1030, 306),), 0),
         "stage-tall.webp": ((356, 740), 3, ((110, 272, 246, 301),), 0),
         "stage-short.webp": ((400, 534), 3, ((140, 189, 260, 215),), 0),
         "stage-flat.webp": ((1000, 300), 3, ((290, 147, 406, 177),), 0),

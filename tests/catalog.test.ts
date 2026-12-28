@@ -22,6 +22,7 @@ beforeEach(() => {
   put('order.json', ['a']);
   put('effects/a/effect.json', effect);
   put('effects/a/App.tsx', source);
+  put('effects/a/prompt.md', 'Build a square that moves.\n\n## Scene\n- A square.\n');
   for (const file of ['still.webp', 'loop.mp4', 'stage.webp']) put(`effects/a/${file}`, 'x');
   put('photos/photos.json', { shore: photo });
   for (const file of ['shore.webp', 'shore-small.webp']) put(`photos/${file}`, 'x');
@@ -88,6 +89,13 @@ test('a showpiece has no category, a phone effect has its screen, a file its siz
     'effects/a: a product has one category',
     'effects/a: stage.webp is missing',
   ]);
+});
+
+test('an effect has a prompt, which begins with what to build', () => {
+  put('effects/a/prompt.md', '# A\n\nIt moves.\n');
+  expect(problems(root)).toEqual(['effects/a: prompt.md begins with one line, "Build …", and then a heading']);
+  rmSync(join(root, 'effects/a/prompt.md'));
+  expect(problems(root)).toEqual(['effects/a: prompt.md is missing']);
 });
 
 test('a photograph is credited, shown and complete', () => {
