@@ -1,0 +1,24 @@
+Build a focus timer: a ring of sixty dots counts an hour down round dot-matrix digits, and a finger on the ring sets the time.
+
+## Scene
+- A light clock app on a phone screen, paper #ececeb, ink #111111, with one accent, orange #ff5f1a.
+- A white disc with a slightly sunken middle and a soft shadow. Sixty dots stand near its edge, every fifth larger. Dark dots are the minutes left, pale ones are gone, and a large orange dot with a faint glow stands at the present.
+- In the middle, mm:ss in dot-matrix digits, 5 by 7 dots each, with the state above ("REMAINING", "PAUSED") and the time it ends below.
+- Round buttons under the dial: cancel, play or pause, one minute more. A row of alarm cards and a black pill-shaped tab bar below.
+- Draw disc, dots and digits in one shader, moved by animated values.
+
+## Behavior
+- Count to a moment in time, not in steps, so it is still right after sleep.
+- Each second only the digits that changed roll over, and a wave swells along the ring from the present to the top.
+- Drag on the ring to set 1 to 60 minutes: the orange dot stays under the finger, the dots beside it rise, and it stops at the top instead of starting over. A mere touch changes nothing.
+- Cancel turns into undo in the same place for 8 seconds. A menu chooses the session: Deep work 35, Reading 20, Long haul 50, Short break 5.
+
+## Motion
+- Digits: 240 ms, easing out, blurring a little on the way. Wave: 640 ms, accelerating.
+- The present moves on a spring of 260/21 (stiffness/damping). Grip on the ring: 420/36, let go: 300/30.
+- Coming back to the timer from another tab builds the dial up: disc in 260 ms, pale dots round the ring in 360 ms, then digits in 340 ms and dark dots in 460 ms, and last the orange dot on a spring of 420/17.
+- Between two seconds nothing is drawn.
+
+## Input and access
+- The ring is an adjustable control: arrows change it by a minute, Page Up and Page Down by five, Home and End go to 1 and 60, Space plays and pauses. Its value is read as it changes. Starting, pausing, cancelling, a time set on the ring and the end are announced.
+- Reduced motion: values jump, with no wave and no build-up.

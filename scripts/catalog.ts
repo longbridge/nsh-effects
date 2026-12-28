@@ -9,6 +9,7 @@ export const PLATFORMS = ['iOS', 'Android', 'macOS', 'Windows', 'Linux', 'Web'];
 export const FILES: Record<string, number> = {
   'App.tsx': 250_000,
   'effect.json': 4_000,
+  'prompt.md': 4_000,
   'still.webp': 160_000,
   'loop.mp4': 1_500_000,
   'stage.webp': 120_000,
@@ -51,10 +52,11 @@ export function problems(root: string): string[] {
       if (!Object.hasOwn(FILES, file)) bad(`${file} does not belong here`);
       else if (statSync(join(dir, file)).size > FILES[file]) bad(`${file} is over ${FILES[file] / 1000} kB`);
     }
-    const missing = ['App.tsx', 'effect.json', 'still.webp', 'loop.mp4'].filter((file) => !existsSync(join(dir, file)));
+    const missing = ['App.tsx', 'effect.json', 'prompt.md', 'still.webp', 'loop.mp4'].filter((file) => !existsSync(join(dir, file)));
     for (const file of missing) bad(`${file} is missing`);
     if (missing.includes('App.tsx') || missing.includes('effect.json')) continue;
 
+    if (!missing.includes('prompt.md') && !/^Build .+\.\n\n## /.test(readFileSync(join(dir, 'prompt.md'), 'utf8'))) bad('prompt.md begins with one line, "Build …", and then a heading');
     const effect = json(join(dir, 'effect.json'));
     const source = readFileSync(join(dir, 'App.tsx'), 'utf8');
     for (const field of Object.keys(effect)) if (!FIELDS.includes(field)) bad(`unknown field ${field}`);
