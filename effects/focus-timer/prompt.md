@@ -4,7 +4,7 @@ Build a focus timer: a ring of sixty dots counts an hour down round dot-matrix d
 - A light clock app on a phone screen, paper #ececeb, ink #111111, with one accent, orange #ff5f1a. In a window wider than high the screen stands in a phone: a thin black body with the camera's island, a status bar and a home bar.
 - A white disc with a slightly sunken middle and a soft shadow. Sixty dots stand near its edge, every fifth larger. The hour runs clockwise from the top: first the pale dots of the minutes gone, then a large orange dot with a faint glow at the present, then the dark dots of the minutes left, up to the top again.
 - In the middle, mm:ss in dot-matrix digits, 5 by 7 dots each, with the state above ("READY", "REMAINING", "PAUSED", "DONE", and "SET" while the ring is held) and the time it ends below.
-- Round buttons under the dial: cancel, play or pause, one minute more. A row of alarm cards and a black pill-shaped tab bar below.
+- Round buttons under the dial: cancel, a larger orange one for play and pause, one minute more. A row of alarm cards and a black pill-shaped tab bar (world clock, alarms, timer, stopwatch) below.
 - Draw disc, dots and digits in one shader, moved by animated values.
 
 ## Behavior

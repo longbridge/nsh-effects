@@ -8,13 +8,13 @@ Build a panel that shows a run of tests as it happens: segments fill file by fil
 
 ## Behavior
 - A waiting segment is dark gray under a slow band of light, a running one light gray, a finished one green. Three in the first file turn red and stand as red uprights in the plot.
-- When the first run ends, the green dims and the plot gives way to a card on its right: the file being mended, then the lines added and removed.
+- When the first run ends, the green dims and the plot narrows to make room for a card on its right, which stays: the file being mended, then the lines added and removed.
 - Then only the three run again, in a stretch of their own at the end of the plot. They turn green, keep a thin red mark below them, and all the segments brighten to green again.
 - Pointing at a segment tells its name, its state and how long it took; pointing at the plot tells the rate at that moment. Neither disturbs the run.
 
 ## Motion
-- Everything is drawn from one value, the moment of the run. A single linear timing plays it in 12.1 s, so any moment can be shown by setting that value.
-- Moments, in seconds after 1.2 s of collecting: first run ends 5.58, file found 6.9, rerun 8.55, all passed 10.16.
+- Everything is drawn from one value, the moment of the run. A single linear timing plays it in 12.1 s, collecting included, so any moment can be shown by setting that value.
+- Moments, in seconds after 1.2 s of collecting: first run ends 5.58, file found 6.9, rerun 8.55, all passed 10.16. The panel's own clock counts the tests' time: 12.4 s for the first run, standing still while they are mended, and 0.9 s for the rerun.
 - Segments turn green in about 200 ms. The plot makes room in 400 ms with a strong ease out.
 - Words change letter by letter: shared letters slide to their new places, the others blur out and in. Digits roll.
 

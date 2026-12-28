@@ -2,7 +2,7 @@ Build a pack of football cards that is torn open along its top with a finger, an
 
 ## Scene
 - A dark desk mat, seen from slightly above, with one warm lamp up and to the left. Everything shares that camera and that light: the pack, the torn strip, the cards and their shadows.
-- The pack: rose, gold, aqua and violet foil with crimped seals, soft folds and an embossed chrome word. Its proportions are 1 by 1.76, and it lies turned by -2.6 degrees.
+- The pack: metal foil printed with sharp shards of deep and bright blue, with crimped silver seals, soft folds and an embossed chrome word. Where it catches the lamp the light breaks into rose, gold, aqua and violet. Its proportions are 1 by 1.76, a sixth wider than a card, and it lies turned by -2.6 degrees.
 - Five cards of 1 by 1.4: real photographs with invented players and clubs, statistics on the back. The last is a signed foil card, numbered 07/25.
 - Draw each object in its own shader over a picture of its print. The cards really lie inside the pack: its back under them, its front over them, the strip on top.
 
